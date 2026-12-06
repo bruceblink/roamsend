@@ -40,7 +40,7 @@ application-data directories.
 
 ## Maintainer cutover checklist
 
-- The active repository passes format, check, Clippy, and test gates on its pinned toolchain.
+- The active repository passes formatting, compilation, Clippy, and tests with stable Rust.
 - A tagged release contains Windows, Linux, and macOS packages, `SHA256SUMS`, minisign signatures,
   `latest.json`, an SPDX SBOM, Sigstore bundles, and a GitHub provenance attestation.
 - The release manifest and in-app update endpoints target `bruceblink/alter-sendmer`.

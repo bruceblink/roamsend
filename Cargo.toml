@@ -2,7 +2,6 @@
 name = "alter-sendmer"
 version = "0.8.0"
 edition = "2024"
-rust-version = "1.100"
 description = "Native GPUI client for AlterSendmer peer-to-peer file transfer"
 repository = "https://github.com/bruceblink/alter-sendmer"
 license = "AGPL-3.0"

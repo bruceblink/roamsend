@@ -53,7 +53,7 @@ signature embedded in `latest.json` before installing an update.
 
 Requirements:
 
-- Rust `1.100` or newer
+- Stable Rust with Cargo. The project declares `edition = "2024"`.
 - Native GPUI build prerequisites for the target platform
 - `cargo-packager` 0.11.8 when producing native packages
 
