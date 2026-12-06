@@ -54,6 +54,36 @@
 
 原型逐像素比较、macOS 十二项完整流程、安装包和应用内更新仍待验收。
 
+### 2026-12-06 主线 CI 基线核对（历史证据，不是最终候选）
+
+[CI 47623440794](https://github.com/bruceblink/roamsend/actions/runs/47623440794) 对应 main
+`ed1d17cbab51b40ff2bfc601aaf767eb7df69a86`，tree `067a064423c3db9ebee95cac3fcfa3db52c3ff9a`。Windows、Linux、macOS 均通过 Rust
+source size、fmt、check、strict Clippy、111 项 Rust 测试和 native build，但三个 job 均失败。
+核对原始验收 ZIP 的 SHA-256 与 GitHub artifact metadata 一致，并读取其中原始功能、
+截图及比较报告，报告 source SHA 与该 main 一致。
+
+- [Windows job](https://github.com/bruceblink/roamsend/actions/runs/47623440794/job/145999462045)：
+  [native-ui-Windows](https://github.com/bruceblink/roamsend/actions/runs/47623440794/artifacts/15977291536)，
+  4/12 passed、2 failed、6 blocked；UnicodeText 恢复、诊断选择器确认失败；
+  空对象异常导致截图采集和比较仅完成 6/22。
+- [Linux job](https://github.com/bruceblink/roamsend/actions/runs/47623440794/job/145999462324)：
+  [native-ui-Linux](https://github.com/bruceblink/roamsend/actions/runs/47623440794/artifacts/15977007113)，
+  2/12 passed、4 failed、6 blocked；真实 chooser 未关闭、诊断确认按钮不可用，
+  后续窗口激活与退出超时；22/22 比较完成，但仍需逐图复核。
+- [macOS job](https://github.com/bruceblink/roamsend/actions/runs/47623440794/job/145999462298)：
+  [native-ui-macOS](https://github.com/bruceblink/roamsend/actions/runs/47623440794/artifacts/15976836718)，
+  原生窗口客户区未达到请求尺寸，完整 12 项功能和原型矩阵未执行；独立 AX/显示探针成功
+  不代表功能或截图通过。
+
+三个 ZIP 的实测 SHA-256 分别为：
+
+- Windows: `cbbafe5a5d81d7cc2481eed57ffdd1913be066d616671f600586f45a2f901bd5`
+- Linux: `6f764a3d3547095a80b80f2d37dbb714e4f23532aa9fbc957db92c2dcd7aaa17`
+- macOS: `9114b29e936e8bb329ac217e1e017fa75db062b3dea2649b69f33b73e900ccae`
+
+后续执行顺序和门禁仅由 [MAINLINE.md 第 9 节](MAINLINE.md#9-唯一线性开发计划2026-12-06-对齐)
+确定。当前 P0-S1；本台账仅记录已执行证据，最终候选结论仍为 pending。
+
 ### 状态含义
 
 | 状态 | 使用条件 |

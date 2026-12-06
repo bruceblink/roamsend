@@ -9,6 +9,22 @@ UI style as meeting the prototype design. The macOS capture shows the running NS
 The acceptance record tracks platform coverage and workflow results. The mainline plan tracks
 development work. [Desktop acceptance](docs/desktop-acceptance.md) · [Mainline plan](docs/MAINLINE.md)
 
+## 2026-12-06 mainline evidence alignment
+
+The maintainer's design approval is retained; it is not a waiver of native workflow or
+same-size screenshot acceptance. The current desktop development order is defined only by
+[MAINLINE.md](docs/MAINLINE.md). Historical A10/A13 entries are not parallel development queues.
+
+For main `ed1d17cbab51b40ff2bfc601aaf767eb7df69a86`, [CI 47623440794](https://github.com/bruceblink/roamsend/actions/runs/47623440794)
+uploaded all three native UI archives. The Windows original comparison index reports failed,
+6/22 pairs; Linux reports captured_and_compared, 22/22 pairs, requires_manual_review.
+Both indexes report rescaled=false and masked_pixels=0. macOS capture failed because client
+bounds did not reach the requested size; its complete comparison matrix was not executed.
+Archive SHA-256 and native workflow findings are recorded in the [desktop acceptance ledger](docs/desktop-acceptance.md).
+These results are bound to that source revision, not a later documentation or code commit.
+Keep the original prototype and all 22 Windows/Linux cases; do not remove comparisons,
+resize or mask images, or infer acceptance from pixel metrics alone.
+
 ## Reference and capture contract
 
 - Reference: the original `prototypes/native-transfer-workspace/{index.html,styles.css,app.js}`
