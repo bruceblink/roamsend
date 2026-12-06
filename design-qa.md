@@ -2,9 +2,12 @@
 
 ## Status
 
-**In progress — visual acceptance has not passed.** This report is an acceptance record, not a
-second development plan. `docs/MAINLINE.md` remains the sole project plan. Compilation, component
-tests, native interaction tests, and visual acceptance have separate outcomes.
+**Design approved on 2026-12-06.** The maintainer accepted the current desktop color palette and
+UI style as meeting the prototype design. The macOS capture shows the running NSH workspace.
+[macOS workspace capture](assets/screenshots/workspace-macos-dark.png)
+
+The acceptance record tracks platform coverage and workflow results. The mainline plan tracks
+development work. [Desktop acceptance](docs/desktop-acceptance.md) · [Mainline plan](docs/MAINLINE.md)
 
 ## Reference and capture contract
 

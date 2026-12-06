@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
-    [string]$Repository = 'bruceblink/alter-sendmer',
+    [string]$Repository = 'bruceblink/roamsend',
     [string]$ArtifactsDirectory = '',
     [string]$OutputPath = ''
 )

@@ -6,8 +6,11 @@ use cargo_packager_updater::{
 };
 use std::time::Duration;
 
-pub(crate) const UPDATE_MANIFEST_URL: &str =
-    "https://github.com/bruceblink/alter-sendmer/releases/latest/download/latest.json";
+// 从 Cargo 的仓库地址生成更新入口，使应用和公开下载页使用同一仓库。
+pub(crate) const UPDATE_MANIFEST_URL: &str = concat!(
+    env!("CARGO_PKG_REPOSITORY"),
+    "/releases/latest/download/latest.json"
+);
 const UPDATE_PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVDM0IyQTM0MzIzREVENjcKUldSbjdUMHlOQ283N05rYUg5S3pZRmdhNlhKSW5odVJTNnBTeDRYcnl2OUQ0ZlU5bXQ3OFd2dzkK";
 const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const UPDATE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);

@@ -1,57 +1,71 @@
 <div align="center">
 
-<img src="assets/alter-sendme-mark.svg" width="96" alt="AlterSendmer logo">
+<img src="assets/alter-sendme-mark.svg" width="96" alt="RoamSend logo">
 
-# AlterSendmer
+# RoamSend
 
-Native peer-to-peer file transfer built with Rust, NSH, GPUI, and sendmer.
+Open-source, encrypted peer-to-peer file sharing across devices.
 
-[![CI](https://github.com/bruceblink/alter-sendmer/actions/workflows/ci.yml/badge.svg)](https://github.com/bruceblink/alter-sendmer/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/bruceblink/alter-sendmer)](https://github.com/bruceblink/alter-sendmer/releases/latest)
-[![License](https://img.shields.io/github/license/bruceblink/alter-sendmer)](LICENSE)
+[![CI](https://github.com/bruceblink/roamsend/actions/workflows/ci.yml/badge.svg)](https://github.com/bruceblink/roamsend/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/bruceblink/roamsend)](https://github.com/bruceblink/roamsend/releases/latest)
+[![License](https://img.shields.io/github/license/bruceblink/roamsend)](LICENSE)
 
 </div>
 
-AlterSendmer transfers files and folders directly between peers without uploading them to third-party
-cloud storage. The GPUI application replaces the retired Tauri/WebView client previously maintained
-at [`bruceblink/alter-sendme`](https://github.com/bruceblink/alter-sendme).
+RoamSend, formerly AlterSendmer, sends files and folders between devices without an account or cloud
+storage. It connects peers directly when possible and can relay encrypted traffic when needed.
 
-The current NSH workspace brings sending, receiving, live tasks, history, and preferences into one
-native window. Historical `artifacts/acceptance-*-current.png` files show the earlier GPUI interface;
-they are not evidence of the current NSH layout.
+**Pronounced ROHM-send** (`/ˈroʊmˌsɛnd/` in American English). *Roam* rhymes with *home* and means
+to move freely. *Send* means to pass something to another person or device. The name reflects the
+idea of sending files between nearby devices or across networks.
 
-## Features
+**Roam** 意为“自由移动”，**Send** 意为“发送”。RoamSend 表达的是在附近设备之间或跨网络发送文件。
 
-- Direct encrypted transfer over the sendmer iroh/QUIC stack, with NAT traversal and relay fallback.
-- File and folder sending through the native picker or drag-and-drop.
-- Ticket copy, paste, UTF-8 file import, and save actions with explicit sender and receiver cancellation.
-- Optional automatic ticket copying when sharing becomes ready, with persisted preferences.
-- Live progress, folder file counts, completion summaries, failure recovery, and transfer history.
-- Persistent receive caching is enabled by default: while the sender and ticket remain available,
-  verified data survives a failed or cancelled receive for reuse by a later process and is removed
-  after a successful export.
-- Versioned transfer events with session IDs, ordered phases, structured error summaries, and
-  retry-aware history diagnostics.
-- Sender controls for receiver-count limits, session lifetime presets, and explicit TM1 transfer
-  manifests; legacy Collection V0 remains the default.
-- System, dark, and light themes plus a dropdown containing all 21 bundled languages.
-- Relay, retry, download-chunk, sender upload-limit, and receive-cache retention preferences.
-- Diagnostics, signed update checks, and donation links.
-- One native Rust process with no Node.js, Tauri, React, or WebView runtime.
+Send and receive controls share the native workspace with live transfer status. The app has dedicated
+views for Activity and Settings and supports light, dark, and system themes. The desktop workspace
+follows the approved prototype style. [Design prototype](prototypes/native-transfer-workspace/)
 
-## Install
+![The native transfer workspace in dark mode on macOS](assets/screenshots/workspace-macos-dark.png)
 
-Download installers from the Release for Windows x64 and ARM64, Linux amd64 and ARM64, or macOS
-Apple Silicon. Windows offers NSIS and portable ZIP, Linux offers AppImage and DEB,
-and macOS offers a DMG. See
-[GitHub Releases](https://github.com/bruceblink/alter-sendmer/releases/latest). `SHA256SUMS` covers
-the published packages and supply-chain evidence. Releases also contain an SPDX SBOM, Sigstore
-signature bundles, and a GitHub provenance attestation; the application verifies the minisign
-signature embedded in `latest.json` before installing an update.
+*macOS development build in Simplified Chinese, captured at 1024 × 720 logical points and 2× scale.
+The title shows the previous name, AlterSendmer.*
+
+## Send and receive
+
+1. Select a file or folder with the system picker or drag it into the workspace.
+2. Start sharing, then copy or save the transfer ticket. Share it through a trusted channel.
+3. On the receiving device, paste or import the ticket, choose a destination, and start receiving.
+
+The desktop client shows progress, speed, file counts, completion details, and transfer history. You
+can stop either side and retry recoverable failures. The receive cache reuses verified data while the
+sender and ticket are still available. Settings cover relay fallback, upload limits, ticket copying,
+and 21 bundled languages. Diagnostics and signed app updates are available from the desktop client.
+
+## Downloads and platforms
+
+The desktop release `v0.8.0` uses AlterSendmer package names. The screenshot above shows the NSH
+workspace developed after that release. [GitHub Releases](https://github.com/bruceblink/roamsend/releases/latest)
+
+| Platform | Architectures | Downloads |
+| --- | --- | --- |
+| Windows | x64, ARM64 | Installer (`.exe`) and portable ZIP |
+| macOS | Apple Silicon | Disk image (`.dmg`) |
+| Linux | amd64, ARM64 | AppImage and DEB |
+
+RoamSend is designed for computers and phones. Native Shell (NSH) supports shared UI components
+and provides iOS and Android backends. This repository builds the GPUI desktop app, and its GitHub
+Releases page provides the desktop downloads listed above. [NSH platform documentation](https://nsh.dev/docs/)
+
+## Project direction
+
+RoamSend uses the sendmer library for encrypted transport, integrity checks, and transfer
+recovery. [sendmer](https://github.com/bruceblink/sendmer)
+
+The development plan includes nearby device discovery and receive confirmation inspired by
+LocalSend, and short invitation codes for remote transfers inspired by croc.
+[Development plan](docs/MAINLINE.md) · [LocalSend](https://github.com/localsend/localsend) · [croc](https://github.com/schollz/croc)
 
 ## Development
-
-Requirements:
 
 - Stable Rust with Cargo. The project declares `edition = "2024"`.
 - Native GPUI build prerequisites for the target platform
@@ -205,7 +219,7 @@ dependencies use an isolated temporary runtime outside the uploaded evidence. A
 
 ## Privacy and License
 
-Transfer history contains metadata only and never file contents. AlterSendmer is licensed under
+Transfer history contains metadata only and never file contents. RoamSend is licensed under
 [AGPL-3.0](LICENSE). See the [privacy policy](PRIVACY.md) for the local data and network services used
 by the native application.
 

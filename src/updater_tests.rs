@@ -195,9 +195,11 @@ fn assert_timeout(error: &anyhow::Error) {
 #[test]
 fn updater_targets_the_active_repository_with_a_public_key() {
     let config = updater_config().expect("updater config is valid");
-    assert_eq!(config.endpoints[0].as_str(), UPDATE_MANIFEST_URL);
-    assert!(UPDATE_MANIFEST_URL.contains("bruceblink/alter-sendmer"));
-    assert!(!UPDATE_MANIFEST_URL.contains("bruceblink/alter-sendme/"));
+    // 新客户端应直接请求当前仓库的更新清单。
+    assert_eq!(
+        config.endpoints[0].as_str(),
+        "https://github.com/bruceblink/roamsend/releases/latest/download/latest.json"
+    );
     assert_eq!(config.pubkey, UPDATE_PUBLIC_KEY);
     assert_ne!(config.pubkey, FIXTURE_PUBLIC_KEY);
     assert!(config.pubkey.len() > 100);

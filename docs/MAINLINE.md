@@ -1,8 +1,8 @@
-# AlterSendmer 主线设计与开发计划
+# RoamSend 主线设计与开发计划
 
-本文是 AlterSendmer 唯一的主线设计与开发计划。它合并了原 GPUI 设计说明与阶段开发计划，
-并与当前依赖的 sendmer 公开契约对齐。旧 Tauri 客户端迁移说明继续独立保留，但不再承担
-当前架构或未来计划。
+RoamSend 原名 AlterSendmer。项目面向桌面和移动设备，使用 Native Shell（NSH）复用界面组件和
+交互逻辑。当前公开发布包面向桌面。本文记录项目的主线设计和开发计划。旧 Tauri 客户端的迁移步骤
+见 [迁移文档](MIGRATION.md)。
 
 ## 1.1 2026-11-27 核心简化迁移边界
 
@@ -162,6 +162,9 @@ CI 增加原生窗口证据。Windows 通过独立 STA PowerShell 进程检查�
 共 18 张原型截图。每对证据保留原图、并排图、50% 叠图、差分图、实际尺寸及 SHA-256。
 截图不缩放，也不遮盖内容差异。像素指标只描述差异，不自动判定验收通过。
 
+2026-12-06，维护者确认当前桌面界面的配色和样式符合原型设计。各平台的截图覆盖和操作流程
+验收结果见 [桌面验收记录](desktop-acceptance.md)。
+
 桌面流程验收使用两个真实 GUI 进程、独立配置目录、系统选择器、系统剪贴板和文件摘要。
 新增票据文件导入、自动复制偏好和明确保存入口；修复终态后编辑接收输入时旧进度残留。
 原生流程与代码测试分别记录。当前还在修复实际执行发现的问题，不能据此声明全部桌面功能
@@ -184,9 +187,9 @@ CI 增加原生窗口证据。Windows 通过独立 STA PowerShell 进程检查�
 | 上传速率上限 | Upload Rate Limit | 一个 sender 对所有接收方共享的 payload 上限 | 不是每个 peer 的独立配额或精确 QoS |
 | 持久接收缓存 | Persistent Receive Cache | 由 sendmer 保留已验证数据，供后续 receive 进程恢复 | 不是云存储、永久会话或跨设备同步 |
 
-公开产品名统一为 `AlterSendmer`。内部 crate/进程名 `alter-sendmer`、安装标识
-`top.likanug.alter-sendme` 和旧 `AlterSendme` 配置目录只为升级兼容保留，不出现在新的产品
-名称、窗口标题或发行资产名称中。
+项目公开名称为 `RoamSend`，GitHub 仓库为 `bruceblink/roamsend`。当前桌面应用窗口和安装包
+使用 `AlterSendmer`。内部 crate 和可执行文件使用 `alter-sendmer`，安装标识使用
+`top.likanug.alter-sendme`，配置目录沿用 `AlterSendme` 以兼容现有安装。
 
 ## 2. 产品边界与当前基线
 

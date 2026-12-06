@@ -1,8 +1,8 @@
 # Migration from the Tauri client
 
-The GPUI repository at [`bruceblink/alter-sendmer`](https://github.com/bruceblink/alter-sendmer) is
-the active AlterSendmer codebase. The former AlterSendme Tauri repository at
-`bruceblink/alter-sendme` is retained as a read-only source and release archive.
+The active RoamSend repository was previously named `bruceblink/alter-sendmer`. The former
+AlterSendme Tauri repository at `bruceblink/alter-sendme` is a read-only source and release archive.
+[RoamSend repository](https://github.com/bruceblink/roamsend)
 
 ## Replacement coverage
 
@@ -26,9 +26,8 @@ so a ticket does not encode whether its sender used the Tauri or GPUI interface.
 ## User migration
 
 1. Stop any transfer that is still running in the Tauri application.
-2. Install AlterSendmer from the active repository's
-   [latest release](https://github.com/bruceblink/alter-sendmer/releases/latest), or unpack the
-   portable ZIP.
+2. Install the desktop application or unpack the portable ZIP. Release `v0.8.0` uses AlterSendmer
+   package names. [Desktop downloads](https://github.com/bruceblink/roamsend/releases/latest)
 3. Select the preferred theme, language, relay mode, retry limit, and download directory once.
 4. Start a new transfer. In-progress sessions and WebView local-storage preferences are intentionally
    not imported because they contain no durable user files.
@@ -43,6 +42,7 @@ application-data directories.
 - The active repository passes formatting, compilation, Clippy, and tests with stable Rust.
 - A tagged release contains Windows, Linux, and macOS packages, `SHA256SUMS`, minisign signatures,
   `latest.json`, an SPDX SBOM, Sigstore bundles, and a GitHub provenance attestation.
-- The release manifest and in-app update endpoints target `bruceblink/alter-sendmer`.
+- New builds and update manifests use `bruceblink/roamsend`. Previously published builds use the
+  GitHub redirect from `bruceblink/alter-sendmer`.
 - Desktop screenshots cover the default window, minimum window, receive tab, and language dropdown.
 - The legacy README redirects users before `bruceblink/alter-sendme` is archived.

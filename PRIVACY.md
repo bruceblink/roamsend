@@ -58,8 +58,7 @@ application-data directory, which remains named `AlterSendme` for upgrade compat
 
 ## Source and contact
 
-The active source repository is
-[`bruceblink/alter-sendmer`](https://github.com/bruceblink/alter-sendmer). Questions or privacy
-issues should be reported through that repository's issue tracker.
+Use the project's issue tracker for questions about the app or this policy.
+[RoamSend issues](https://github.com/bruceblink/roamsend/issues)
 
 This policy may be updated when application behavior or third-party dependencies change.
