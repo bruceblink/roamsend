@@ -1,5 +1,6 @@
 //! AlterSendmer 宿主与 NSH 页面之间的权威状态和受控动作。
 
+use super::app_events::ordering::receive_can_retry;
 use super::*;
 use crate::nsh_bridge::{NshAction, NshHistorySnapshot, NshSnapshot, NshTransferSnapshot};
 
@@ -96,9 +97,11 @@ impl AlterSendmeApp {
     }
 
     pub(crate) fn receive_can_retry(&self) -> bool {
-        (self.receive_phase == TransferPhase::Failed
-            && self.receiver_event_state.retryable != Some(false))
-            || (self.receive_phase == TransferPhase::Completed && self.completed_stopped)
+        receive_can_retry(
+            self.receive_phase,
+            self.receiver_event_state.retryable,
+            self.completed_stopped,
+        )
     }
 
     fn nsh_completion_detail(&self) -> String {

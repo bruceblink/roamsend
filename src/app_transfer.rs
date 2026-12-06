@@ -1,5 +1,9 @@
 //! AlterSendmer 的发送、接收和传输生命周期。
 
+use super::app_events::ordering::{
+    ReceiveTerminal, apply_receive_result_after_stop, captured_receive_terminal,
+    ignore_settled_receive_error,
+};
 use super::*;
 
 #[path = "app_send_lifecycle.rs"]
@@ -137,10 +141,10 @@ impl AlterSendmeApp {
         let (done_sender, done_receiver) = tokio::sync::oneshot::channel();
         let events = self.event_sender.clone();
         let task = tokio::spawn(async move {
-            let result =
+            let attempt =
                 transfer::start_receive(ticket, events, generation, options, cancel_receiver).await;
             let _ = done_sender.send(());
-            result
+            attempt
         });
         self.receive_cancel = Some(cancel_sender);
         self.receive_done = Some(done_receiver);
@@ -149,10 +153,12 @@ impl AlterSendmeApp {
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
-                let result = match task.await {
-                    Ok(Ok(result)) => Ok(result),
-                    Ok(Err(error)) => Err(error.to_string()),
-                    Err(error) => Err(error.to_string()),
+                let (result, terminal_event) = match task.await {
+                    Ok(attempt) => (
+                        attempt.result.map_err(|error| error.to_string()),
+                        attempt.terminal_event,
+                    ),
+                    Err(error) => (Err(error.to_string()), None),
                 };
                 let _ = app.update(&mut cx, |app, cx| {
                     let owns_task = app.receive_task_generation == Some(generation);
@@ -163,13 +169,20 @@ impl AlterSendmeApp {
                         app.receive_task_generation = None;
                     }
                     if current_generation {
-                        app.apply_receive_finished(result, cx);
+                        app.apply_receive_finished(result, terminal_event, cx);
                     } else if owns_task && app.receive_phase == TransferPhase::Stopping {
-                        if result.is_ok() {
-                            // A successful atomic export wins a late cancellation request.
-                            app.apply_receive_finished(result, cx);
+                        if apply_receive_result_after_stop(result.is_ok(), terminal_event.as_ref())
+                        {
+                            // 成功导出或已捕获的 Failed 事件优先于较晚的停止请求。
+                            app.apply_receive_finished(result, terminal_event, cx);
                         } else {
-                            app.finish_cancelled_receive(cx);
+                            if let Some(ReceiveTerminal::Cancelled { session_id }) =
+                                captured_receive_terminal(terminal_event)
+                            {
+                                // Stop 使事件队列中的终态失效，仍保留任务捕获的会话编号。
+                                app.receiver_event_state.session_id = Some(session_id);
+                            }
+                            app.settle_cancelled_receive(cx);
                         }
                     }
                 });
@@ -190,13 +203,30 @@ impl AlterSendmeApp {
     pub(crate) fn apply_receive_finished(
         &mut self,
         result: Result<sendmer::ReceiveResult, String>,
+        terminal_event: Option<sendmer::TransferEvent>,
         cx: &mut Context<Self>,
     ) {
-        if result.is_err()
-            && self.completed_stopped
-            && self.receive_phase == TransferPhase::Completed
-        {
-            // A terminal cancellation event already recorded this outcome.
+        let terminal = captured_receive_terminal(terminal_event);
+        let (terminal_session_id, terminal_error, terminal_cancelled) = match terminal {
+            Some(ReceiveTerminal::Failed { session_id, error }) => {
+                (Some(session_id), Some(error), false)
+            }
+            Some(ReceiveTerminal::Cancelled { session_id }) => (Some(session_id), None, true),
+            None => (None, None, false),
+        };
+        if let Some(session_id) = terminal_session_id {
+            self.receiver_event_state.session_id = Some(session_id);
+        }
+        if let Some(error) = &terminal_error {
+            self.apply_receive_terminal_error(error);
+        }
+        if ignore_settled_receive_error(
+            result.is_err(),
+            self.completed_stopped,
+            self.receive_phase,
+            terminal_error.is_some(),
+        ) {
+            // 接收取消事件已完成结算。任务退出后刷新操作状态。
             self.publish_nsh_state();
             cx.notify();
             return;
@@ -227,13 +257,19 @@ impl AlterSendmeApp {
                 self.status = self.status_text("download_completed", "Download completed");
             }
             Err(error) => {
+                if terminal_cancelled {
+                    self.settle_cancelled_receive(cx);
+                    return;
+                }
+                // 保留先于停止请求发生的接收失败。
+                self.completed_stopped = false;
                 self.receive_phase = TransferPhase::Failed;
-                self.recovery.fail(
-                    self.receiver_event_state
-                        .error_code
-                        .clone()
-                        .unwrap_or_else(|| "receive_failed".to_owned()),
-                );
+                let error_code = self
+                    .receiver_event_state
+                    .error_code
+                    .clone()
+                    .unwrap_or_else(|| "receive_failed".to_owned());
+                self.recovery.fail(error_code);
                 let path = self.receive_files.first().map(PathBuf::from);
                 self.record_history(
                     "receiver",
@@ -241,11 +277,11 @@ impl AlterSendmeApp {
                     "failed",
                     Some(self.receive_progress.processed),
                 );
-                self.transfer_started_at = None;
-                if self.error.is_none() {
+                if terminal_error.is_none() {
                     self.error = Some(error);
                 }
                 self.status = self.status_text("receive_failed", "Receive failed");
+                self.transfer_started_at = None;
             }
         }
         if let Err(error) = persist_recovery(&self.recovery) {
@@ -253,6 +289,15 @@ impl AlterSendmeApp {
         }
         self.publish_nsh_state();
         cx.notify();
+    }
+
+    /// 先应用接收任务随结果返回的终态元数据，再写唯一一条失败历史。
+    fn apply_receive_terminal_error(&mut self, error: &TransferError) {
+        self.receiver_event_state.error_code =
+            Some(transfer_error_code_name(error.code).to_owned());
+        self.receiver_event_state.error_phase = Some(transfer_phase_name(error.phase).to_owned());
+        self.receiver_event_state.retryable = Some(error.retryable);
+        self.error = Some(self.structured_error_message(error));
     }
 
     pub(crate) fn stop_receiving(&mut self, cx: &mut Context<Self>) {
@@ -283,17 +328,21 @@ impl AlterSendmeApp {
         cx.notify();
     }
 
-    /// Cancellation completes only after the receive task has released its resources.
-    fn finish_cancelled_receive(&mut self, cx: &mut Context<Self>) {
+    /// 由事件或任务结果统一完成取消状态，并只记录一条结果历史。
+    pub(crate) fn settle_cancelled_receive(&mut self, cx: &mut Context<Self>) {
         self.receive_phase = TransferPhase::Completed;
         self.completed_stopped = true;
         self.recovery.cancel();
-        let path = self.receive_files.first().map(PathBuf::from);
+        let path = self
+            .receive_files
+            .first()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.save_path.clone());
         self.record_history(
             "receiver",
-            path.as_ref(),
+            Some(&path),
             "cancelled",
-            Some(self.completed_size),
+            Some(self.receive_progress.processed),
         );
         self.transfer_started_at = None;
         self.status = self.text("transfer.stopped");

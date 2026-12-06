@@ -5,7 +5,12 @@ use sendmer::{
     AddrInfoOptions, AppHandle, EventEmitter, ReceiveCacheOptions, ReceiveOptions, RelayModeOption,
     SendOptions, TransferEvent, send_handle_with_events,
 };
-use std::{num::NonZeroU64, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    num::NonZeroU64,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::sync::watch;
 
 const MEBIBYTE: u64 = 1024 * 1024;
@@ -15,6 +20,13 @@ const MEBIBYTE: u64 = 1024 * 1024;
 pub struct ChannelEventEmitter {
     pub sender: Sender<(u64, TransferEvent)>,
     pub generation: u64,
+    terminal_event: Option<Arc<Mutex<Option<TransferEvent>>>>,
+}
+
+/// 接收任务的返回值和终态事件。结构化失败不会依赖 UI 事件队列的调度顺序。
+pub struct ReceiveAttempt {
+    pub result: anyhow::Result<sendmer::ReceiveResult>,
+    pub terminal_event: Option<TransferEvent>,
 }
 
 /// Groups sender-side policy so UI callers pass one coherent public API mapping.
@@ -28,12 +40,35 @@ pub(crate) struct SendTransferOptions {
 
 impl EventEmitter for ChannelEventEmitter {
     fn emit(&self, event: &TransferEvent) {
+        if event.event.is_terminal()
+            && let Some(terminal_event) = &self.terminal_event
+        {
+            *terminal_event
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(event.clone());
+        }
         let _ = self.sender.try_send((self.generation, event.clone()));
     }
 }
 
 pub fn emitter(sender: Sender<(u64, TransferEvent)>, generation: u64) -> AppHandle {
-    Some(Arc::new(ChannelEventEmitter { sender, generation }))
+    Some(Arc::new(ChannelEventEmitter {
+        sender,
+        generation,
+        terminal_event: None,
+    }))
+}
+
+fn receive_emitter(
+    sender: Sender<(u64, TransferEvent)>,
+    generation: u64,
+    terminal_event: Arc<Mutex<Option<TransferEvent>>>,
+) -> AppHandle {
+    Some(Arc::new(ChannelEventEmitter {
+        sender,
+        generation,
+        terminal_event: Some(terminal_event),
+    }))
 }
 
 /// Converts the desktop client's MiB/s preference into sendmer's exact bytes/s API.
@@ -128,14 +163,23 @@ pub async fn start_receive(
     generation: u64,
     options: ReceiveOptions,
     cancellation: watch::Receiver<bool>,
-) -> anyhow::Result<sendmer::ReceiveResult> {
-    sendmer::receive_with_events_and_cancellation(
+) -> ReceiveAttempt {
+    let terminal_capture = Arc::new(Mutex::new(None));
+    let result = sendmer::receive_with_events_and_cancellation(
         ticket,
         options,
-        emitter(sender, generation),
+        receive_emitter(sender, generation, Arc::clone(&terminal_capture)),
         Some(cancellation),
     )
-    .await
+    .await;
+    let terminal_event = terminal_capture
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    ReceiveAttempt {
+        result,
+        terminal_event,
+    }
 }
 
 #[cfg(test)]

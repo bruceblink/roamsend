@@ -26,6 +26,7 @@ const SOURCE_PATH: &str = "ALTER_SENDME_TRANSFER_SOURCE";
 const TICKET_PATH: &str = "ALTER_SENDME_TRANSFER_TICKET";
 const OUTPUT_PATH: &str = "ALTER_SENDME_TRANSFER_OUTPUT";
 const MANIFEST_MODE: &str = "ALTER_SENDME_TRANSFER_MANIFEST";
+const EXPECT_TARGET_CONFLICT: &str = "ALTER_SENDME_EXPECT_TARGET_CONFLICT";
 
 /// Verifies the stable event envelope before the GPUI state machine consumes it.
 fn assert_event_contract(events: &[(u64, TransferEvent)], role: Role) {
@@ -131,20 +132,36 @@ fn worker_receiver() {
         .expect("configure receive cache");
     let runtime = tokio::runtime::Runtime::new().expect("create receiver runtime");
     let (event_sender, event_receiver) = unbounded();
-    let result = runtime
-        .block_on(start_receive(
-            ticket,
-            event_sender,
-            41,
-            ReceiveOptions {
-                output_dir: Some(output),
-                relay_mode: RelayModeOption::Disabled,
-                receive_cache,
-                ..Default::default()
-            },
-            watch::channel(false).1,
-        ))
-        .expect("receive through adapter");
+    let attempt = runtime.block_on(start_receive(
+        ticket,
+        event_sender,
+        41,
+        ReceiveOptions {
+            output_dir: Some(output),
+            relay_mode: RelayModeOption::Disabled,
+            receive_cache,
+            ..Default::default()
+        },
+        watch::channel(false).1,
+    ));
+    if std::env::var(EXPECT_TARGET_CONFLICT).ok().as_deref() == Some("1") {
+        let error = attempt
+            .result
+            .expect_err("existing receive destination should fail");
+        assert!(error.to_string().contains("already exists"));
+        let terminal = attempt
+            .terminal_event
+            .expect("receive result should carry its terminal event");
+        assert!(matches!(
+            terminal.event,
+            TransferEventData::Failed { error }
+                if error.code == sendmer::TransferErrorCode::TargetConflict
+                    && error.phase == sendmer::TransferPhase::Exporting
+                    && !error.retryable
+        ));
+        return;
+    }
+    let result = attempt.result.expect("receive through adapter");
     assert!(
         result.file_path.exists(),
         "adapter receive output should exist"
@@ -349,18 +366,19 @@ fn adapter_forwards_pre_cancelled_receive_and_cleans_staging() {
     let (_, cancellation) = watch::channel(true);
     let runtime = tokio::runtime::Runtime::new().expect("create cancellation runtime");
 
-    let error = runtime
-        .block_on(start_receive(
-            ticket.to_string(),
-            event_sender,
-            7,
-            ReceiveOptions {
-                output_dir: Some(output_dir.path().to_path_buf()),
-                relay_mode: RelayModeOption::Disabled,
-                ..Default::default()
-            },
-            cancellation,
-        ))
+    let attempt = runtime.block_on(start_receive(
+        ticket.to_string(),
+        event_sender,
+        7,
+        ReceiveOptions {
+            output_dir: Some(output_dir.path().to_path_buf()),
+            relay_mode: RelayModeOption::Disabled,
+            ..Default::default()
+        },
+        cancellation,
+    ));
+    let error = attempt
+        .result
         .expect_err("pre-cancelled receive should stop before connecting");
 
     assert_eq!(error.to_string(), "Operation cancelled");
@@ -386,6 +404,76 @@ fn adapter_forwards_pre_cancelled_receive_and_cleans_staging() {
         events.last().map(|(_, event)| &event.event),
         Some(TransferEventData::Cancelled)
     ));
+    assert!(matches!(
+        attempt.terminal_event.map(|event| event.event),
+        Some(TransferEventData::Cancelled)
+    ));
+}
+
+/// 接收端冲突经已发布 adapter 返回结构化失败，并保留已存在的文件。
+#[test]
+fn adapter_reports_target_conflict_with_terminal_metadata() {
+    let source_dir = tempdir().expect("create source directory");
+    let output_dir = tempdir().expect("create output directory");
+    let source_root = source_dir.path().join("adapter-conflict");
+    fs::create_dir(&source_root).expect("create source directory");
+    fs::write(source_root.join("file.txt"), b"new payload").expect("write source fixture");
+
+    let ticket_path = output_dir.path().join("conflict-ticket.txt");
+    let test_binary = std::env::current_exe().expect("locate test binary");
+    let mut sender = Command::new(&test_binary)
+        .args(["--exact", "transfer::tests::worker_sender", "--nocapture"])
+        .env(WORKER_MODE, "sender")
+        .env(SOURCE_PATH, &source_root)
+        .env(TICKET_PATH, &ticket_path)
+        .env(MANIFEST_MODE, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .expect("spawn conflict sender worker");
+
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !ticket_path.exists() {
+        assert!(Instant::now() < deadline, "sender did not publish a ticket");
+        if let Some(status) = sender.try_wait().expect("poll sender worker") {
+            panic!("sender worker exited early: {status}");
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+
+    let existing = output_dir.path().join("adapter-conflict");
+    fs::create_dir(&existing).expect("create pre-existing target");
+    fs::write(existing.join("keep.txt"), b"keep this file").expect("write existing target content");
+    let receiver_status = Command::new(&test_binary)
+        .args(["--exact", "transfer::tests::worker_receiver", "--nocapture"])
+        .env(WORKER_MODE, "receiver")
+        .env(TICKET_PATH, &ticket_path)
+        .env(OUTPUT_PATH, output_dir.path())
+        .env(EXPECT_TARGET_CONFLICT, "1")
+        .status()
+        .expect("run conflict receiver worker");
+    assert!(
+        receiver_status.success(),
+        "conflict receiver worker failed: {receiver_status}"
+    );
+    assert_eq!(
+        fs::read(existing.join("keep.txt")).expect("read existing target"),
+        b"keep this file",
+        "conflict must preserve the existing destination"
+    );
+
+    sender
+        .stdin
+        .take()
+        .expect("sender worker stdin")
+        .write_all(b"receiver finished\n")
+        .expect("signal sender worker");
+    let sender_status = sender.wait().expect("wait for sender worker");
+    assert!(
+        sender_status.success(),
+        "sender worker failed: {sender_status}"
+    );
 }
 
 #[test]

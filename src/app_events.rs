@@ -3,7 +3,7 @@
 use super::*;
 
 #[path = "app_event_order.rs"]
-mod ordering;
+pub(super) mod ordering;
 use ordering::{EventProjection, enrich_history_metadata, event_projection};
 
 impl AlterSendmeApp {
@@ -167,7 +167,13 @@ impl AlterSendmeApp {
             TransferEventData::FileNames { file_names } => self.apply_file_names(role, file_names),
             TransferEventData::Completed => self.apply_completed(role, cx),
             TransferEventData::Failed { error } => self.apply_failed(role, error, cx),
-            TransferEventData::Cancelled => self.apply_cancelled(role, cx),
+            TransferEventData::Cancelled => match role {
+                Role::Sender => self.apply_sender_cancelled(cx),
+                Role::Receiver => {
+                    self.settle_cancelled_receive(cx);
+                    return;
+                }
+            },
         }
         if role == Role::Sender && nonterminal {
             self.reconcile_sender_control_status(cx);
@@ -451,37 +457,23 @@ impl AlterSendmeApp {
         }
     }
 
-    fn apply_cancelled(&mut self, role: Role, cx: &mut Context<Self>) {
+    fn apply_sender_cancelled(&mut self, cx: &mut Context<Self>) {
         self.recovery.cancel();
         self.completed_stopped = true;
-        self.capture_transfer_duration(role);
+        self.capture_transfer_duration(Role::Sender);
         self.transfer_started_at = None;
-        match role {
-            Role::Sender => {
-                self.sender_status = SenderTransferStatus::Aborted;
-                self.send_phase = TransferPhase::Completed;
-                let path = self.selected_path.clone();
-                self.record_history(
-                    "sender",
-                    path.as_ref(),
-                    "cancelled",
-                    Some(self.send_progress.processed),
-                );
-                self.ticket = None;
-                if let Some(handle) = self.send_result.take() {
-                    self.release_send_handle(handle, |_, _| {}, cx);
-                }
-            }
-            Role::Receiver => {
-                self.receive_phase = TransferPhase::Completed;
-                let save_path = self.save_path.clone();
-                self.record_history(
-                    "receiver",
-                    Some(&save_path),
-                    "cancelled",
-                    Some(self.receive_progress.processed),
-                );
-            }
+        self.sender_status = SenderTransferStatus::Aborted;
+        self.send_phase = TransferPhase::Completed;
+        let path = self.selected_path.clone();
+        self.record_history(
+            "sender",
+            path.as_ref(),
+            "cancelled",
+            Some(self.send_progress.processed),
+        );
+        self.ticket = None;
+        if let Some(handle) = self.send_result.take() {
+            self.release_send_handle(handle, |_, _| {}, cx);
         }
         self.status = self.status_text("stopped", "Transmission stopped");
     }
