@@ -31,28 +31,60 @@ def rendered_fonts(session):
     return result
 
 
-def capture_functional(page, metadata, output, view, theme, width, height, asserted_state, assertions, errors):
+def positive_integer(value):
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a positive integer") from error
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
+def png_dimensions(path):
+    # PNG 文件头的前 24 字节包含图像的实际像素尺寸。
+    with path.open("rb") as source:
+        header = source.read(24)
+    if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+        raise RuntimeError(f"Screenshot is not a readable PNG: {path.name}")
+    return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+
+
+def capture_png(page, path, width, height, device_scale_factor):
+    # 保持页面逻辑尺寸，并确认输出使用原生截图对应的像素倍率。
+    page.screenshot(path=str(path), scale="device")
+    actual = png_dimensions(path)
+    expected = width * device_scale_factor, height * device_scale_factor
+    if actual != expected:
+        raise RuntimeError(f"Screenshot pixel dimensions {actual} do not match expected {expected}")
+    return {"width": actual[0], "height": actual[1]}
+
+
+def capture_functional(page, metadata, output, view, theme, width, height, device_scale_factor,
+                       asserted_state, assertions, errors):
     measurements = page.evaluate("() => ({width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollTop: document.querySelector('.main-content').scrollTop})")
-    if (measurements["width"], measurements["height"], measurements["dpr"]) != (width, height, 1) or errors:
+    if (measurements["width"], measurements["height"], measurements["dpr"]) != (width, height, device_scale_factor) or errors:
         raise RuntimeError("Invalid functional reference viewport or browser error")
     name = f"prototype-{view}-{theme}-{width}x{height}.png"
-    page.screenshot(path=str(output / name))
+    pixels = capture_png(page, output / name, width, height, device_scale_factor)
     metadata["captures"].append({
         "file": name, "view": view, "theme": theme, "locale": "zh-CN",
         "state": "original prototype interaction; not a production assertion",
         "asserted_state": asserted_state, "assertions": assertions,
-        "measurements": measurements, "sha256": hashlib.sha256((output / name).read_bytes()).hexdigest(),
+        "measurements": measurements, "pixel_dimensions": pixels,
+        "sha256": hashlib.sha256((output / name).read_bytes()).hexdigest(),
         "page_errors": list(errors),
     })
 
 
-def capture_reference(output, dimensions, executable=None):
+def capture_reference(output, dimensions, executable=None, device_scale_factor=1):
     root = Path(__file__).resolve().parents[1]
     prototype = root / "prototypes/native-transfer-workspace"
     output.mkdir(parents=True, exist_ok=True)
     metadata = {
         "kind": "original-design-reference",
         "platform": platform.platform(),
+        "device_scale_factor": device_scale_factor,
         "source_commit": subprocess.check_output(
             ["git", "log", "-1", "--format=%H", "--", str(prototype)],
             cwd=root, text=True,
@@ -74,7 +106,7 @@ def capture_reference(output, dimensions, executable=None):
                 for theme in ["dark", "light"]:
                     context = browser.new_context(
                         viewport={"width": width, "height": height},
-                        device_scale_factor=1,
+                        device_scale_factor=device_scale_factor,
                         locale="zh-CN",
                     )
                     page = context.new_page()
@@ -94,7 +126,7 @@ def capture_reference(output, dimensions, executable=None):
                         # Navigation does not reset the main scroll position in the reference.
                         page.locator(".main-content").press("Control+Home")
                         name = f"prototype-{view}-{theme}-{width}x{height}.png"
-                        page.screenshot(path=str(output / name))
+                        pixels = capture_png(page, output / name, width, height, device_scale_factor)
                         measurements = page.evaluate("""() => ({
                             width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
                             regions: Object.fromEntries(
@@ -114,7 +146,9 @@ def capture_reference(output, dimensions, executable=None):
                                         padding:s.padding,gap:s.gap,borderRadius:s.borderRadius}];
                                 }))
                         })""")
-                        if measurements["width"] != width or measurements["height"] != height:
+                        if (measurements["width"], measurements["height"], measurements["dpr"]) != (
+                            width, height, device_scale_factor
+                        ):
                             raise RuntimeError("Reference viewport was not captured at the requested size")
                         if errors:
                             raise RuntimeError(f"Prototype console errors: {errors}")
@@ -123,7 +157,7 @@ def capture_reference(output, dimensions, executable=None):
                             "file": name, "view": view, "theme": theme, "locale": "zh-CN",
                             "state": "original demo content; no production transfer assertion",
                             "asserted_state": "idle", "assertions": {},
-                            "measurements": measurements,
+                            "measurements": measurements, "pixel_dimensions": pixels,
                             "rendered_fonts": fonts,
                             "sha256": hashlib.sha256((output / name).read_bytes()).hexdigest(),
                             "page_errors": list(errors),
@@ -139,6 +173,7 @@ def capture_reference(output, dimensions, executable=None):
                             raise RuntimeError("Prototype save acknowledgement not observed")
                         page.locator("#toast").wait_for(state="visible")
                         capture_functional(page, metadata, output, "settings-save-footer", theme, width, height,
+                                           device_scale_factor,
                                            "settings_saved_after_change", {"auto_copy_ticket": False, "save_acknowledged": True, "toast_visible": True}, errors)
                     if (width, height) == (1024, 720):
                         page.locator('[data-view="workspace"]').click()
@@ -149,6 +184,7 @@ def capture_reference(output, dimensions, executable=None):
                         if not page.locator("#ticket-form.has-error").count() or page.locator("#ticket-input").input_value() != "bad":
                             raise RuntimeError("Prototype short-ticket rejection was not observed")
                         capture_functional(page, metadata, output, "workspace-invalid-ticket", theme, width, height,
+                                           device_scale_factor,
                                            "short_ticket_rejected", {"input": "bad", "form_error_visible": True}, errors)
                     session.detach()
                     context.close()
@@ -165,11 +201,13 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--chromium", help="Optional installed Chromium executable")
     parser.add_argument("--sizes", nargs="+", default=["1024x720", "760x560", "1440x1024"])
+    parser.add_argument("--device-scale-factor", type=positive_integer, default=1,
+                        help="Integer screenshot scale. Pixel dimensions equal viewport size times this factor.")
     args = parser.parse_args()
     dimensions = [tuple(map(int, size.split("x"))) for size in args.sizes]
     if any(len(size) != 2 or min(size) < 1 for size in dimensions):
         parser.error("Each size must contain positive WIDTHxHEIGHT values")
-    capture_reference(args.output.resolve(), dimensions, args.chromium)
+    capture_reference(args.output.resolve(), dimensions, args.chromium, args.device_scale_factor)
 
 
 if __name__ == "__main__":

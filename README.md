@@ -187,6 +187,9 @@ python3 scripts/compare-ui-screenshots.py <reference.png> <native.png> \
   --output <comparison-directory> --state-note '<page, locale, theme and content state>'
 ```
 
+For a Retina capture, pass `--device-scale-factor 2` to the reference script.
+`reference-index.json` records the logical viewport and the measured PNG dimensions.
+
 On Windows, use `python scripts/capture-native-pages.py <fresh-evidence-directory>` for native
 page captures. The comparison refuses unequal pixel dimensions and never resizes or masks images.
 It produces a side-by-side image, a 50% overlay, an amplified difference image, and raw pixel
