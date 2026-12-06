@@ -453,6 +453,10 @@ fn all_locales_mount_at_minimum_width_and_keep_primary_controls_reachable() {
     for locale in Locale::all() {
         state.locale = locale.code().to_owned();
         ui.send(&state);
+        // 检查工作区实际渲染的名称、无障碍名称和最小窗口的布局。
+        assert!(ui.shows("RoamSend"));
+        assert_eq!(ui.node("workspace-home").label.as_deref(), Some("RoamSend"));
+        ui.assert_inside_width("workspace-home", 760.0);
         for (id, key) in [
             ("nav-workspace", "workspace.title"),
             ("nav-history", "history.title"),

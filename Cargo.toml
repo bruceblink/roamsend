@@ -6,6 +6,11 @@ description = "Open-source, encrypted peer-to-peer file sharing across devices."
 repository = "https://github.com/bruceblink/roamsend"
 license = "AGPL-3.0"
 readme = "README.md"
+default-run = "roamsend"
+
+[[bin]]
+name = "roamsend"
+path = "src/main.rs"
 
 [dependencies]
 # 通过 Kit 加载原生后端，沿用应用自己的控件和资源。
@@ -58,7 +63,7 @@ resources = ["README.md", "PRIVACY.md"]
 before-packaging-command = "cargo build --locked --release"
 
 [[package.metadata.packager.binaries]]
-path = "alter-sendmer"
+path = "roamsend"
 main = true
 
 [package.metadata.packager.macos]

@@ -41,7 +41,18 @@
 
 同一二进制的设置页生成了包含 `sendmer=0.13.0` 的诊断摘要。通过 macOS 系统选择器选定临时目录后，程序写入 420 字节的报告。报告内容与此前读取的界面摘要一致，SHA-256 为 `8e1eb9f217b074b32206309e2812205c94f7940fb5c10aeff05ef37f4ff61285`。选择目录后，操作工具回读窗口超时，保存成功提示尚待复验。
 
-客户区截图的像素测量和原型逐像素比较仍待验证。macOS 十二项完整流程、Windows 和 Linux 原生复验、安装包和应用内更新仍待验收。
+### 2026-12-06 本地 macOS 截图
+
+基于 `7ff4d64` 和本轮桌面改动构建 macOS ARM64 调试版。使用独立配置启动两个真实窗口，
+均为简体中文和深色主题。系统窗口标题和工作区标题均为 `RoamSend`。采集脚本用无障碍树中的
+`app-shell` 边界和同进程窗口边界定位客户区，按 2× 显示倍率裁剪，两个实例均正常退出。
+
+| 客户区逻辑尺寸 | 截图像素 | 截图 |
+| --- | --- | --- |
+| 1024 × 720 | 2048 × 1440 | [README 工作区截图](../assets/screenshots/workspace-macos-dark.png) |
+| 760 × 560 | 1520 × 1120 | 本地采集报告和客户区 PNG |
+
+原型逐像素比较、macOS 十二项完整流程、安装包和应用内更新仍待验收。
 
 ### 状态含义
 
@@ -215,7 +226,7 @@ Windows N01/N08/N09 通过。macOS 实际记录 `AXIsProcessTrusted=true` 与屏
 | --- | --- | --- |
 | V01 | Windows `capture-report.json`、`environment.json`、`native-exit.json`、`nsh-*.png`、stdout/stderr 和 step 日志；两尺寸页面、语言浮层、焦点、剪贴板、ASCII 字节边界 | 该 `capture-report.json` 没有通用 `status` 字段，须同时核对脚本退出、observations 与清理。不能推定真实传输/IME/高 DPI 通过 |
 | V02 | Linux `capture-report.json`、`capture-launch.log`、`vulkan-summary.log` 和两尺寸窗口 PNG | 非空白稳定帧只证明窗口渲染；不证明输入或传输 |
-| V03 | macOS `capture-report.json`、helper 编译日志、窗口 PNG；记录 CGWindow 与实际图片像素、AX 能力、正常退出 | 含原生窗框，`client_geometry_verified=false`；不能作为等尺寸客户区对比，也不证明选择器、设置或传输 |
+| V03 | macOS `capture-report.json`、辅助程序编译日志、窗框和客户区 PNG；记录逻辑尺寸、实际像素、显示倍率和退出结果 | 等尺寸比较须使用 `client_geometry_verified=true` 的客户区图；选择器、设置和传输需要单独执行 |
 | V04 | `capture-native-pages.py` 的 `native-index.json`、页面 PNG、进程日志；三页面×深浅色×1024×720/760×560/1440×1024 | 捕获成功不自动等于视觉通过；空闲真实 profile 不含原型的演示任务。当前 Windows/Linux 入口不代替 macOS |
 | V05 | 原型 `reference-index.json`；逐对 `comparison.json`、`side-by-side.png`、`overlay.png`、`difference-x4.png`；人工审阅记录见 design-qa | 像素相似度不自动判通过；必须同尺寸，不缩放、不遮盖差异，并注明真实/演示内容差异 |
 | N-REPORT | `native-functional-report.json`、case evidence、screenshots、失败栈、可访问性树、进程日志、cleanup 和 artifact_cleanup；Linux 另有 `acceptance-exit.txt` | 不能省略 failed/blocked case；不能把清理后的 fixture 文件缺失当传输失败，也不能在未保存 SHA 结果时只依赖截图 |
@@ -242,7 +253,7 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
-cargo build --locked --bin alter-sendmer
+cargo build --locked --bin roamsend
 ```
 
 ### Windows 真实桌面
@@ -251,8 +262,8 @@ cargo build --locked --bin alter-sendmer
 
 ```powershell
 powershell -NoLogo -NoProfile -Sta -File scripts/test-windows-native-ui.ps1 -OutputDirectory C:\Temp\alter-sendmer-native-RUN_ID
-python scripts/test-desktop-native.py C:\Temp\alter-sendmer-functional-RUN_ID --binary target/debug/alter-sendmer.exe
-python scripts/capture-native-pages.py C:\Temp\alter-sendmer-pages-RUN_ID --binary target/debug/alter-sendmer.exe --locale zh-CN
+python scripts/test-desktop-native.py C:\Temp\alter-sendmer-functional-RUN_ID --binary target/debug/roamsend.exe
+python scripts/capture-native-pages.py C:\Temp\alter-sendmer-pages-RUN_ID --binary target/debug/roamsend.exe --locale zh-CN
 ```
 
 ### Linux 真实桌面
@@ -260,9 +271,9 @@ python scripts/capture-native-pages.py C:\Temp\alter-sendmer-pages-RUN_ID --bina
 依赖见 CI 的 Linux 安装步骤：Xvfb/X11、D-Bus、AT-SPI Python bindings、GTK portal、窗口管理器、xclip、ImageMagick、Mesa Vulkan 等。包装器使用私有显示与桌面配置，不对用户现有桌面注入测试状态。
 
 ```sh
-bash scripts/capture-ui-acceptance-linux.sh /tmp/alter-sendmer-native-RUN_ID target/debug/alter-sendmer zh-CN dark
-bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-functional-RUN_ID target/debug/alter-sendmer
-bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-pages-RUN_ID target/debug/alter-sendmer --capture-pages
+bash scripts/capture-ui-acceptance-linux.sh /tmp/alter-sendmer-native-RUN_ID target/debug/roamsend zh-CN dark
+bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-functional-RUN_ID target/debug/roamsend
+bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-pages-RUN_ID target/debug/roamsend --capture-pages
 ```
 
 ### macOS 窗口及原型对比
@@ -270,15 +281,16 @@ bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-pages-RUN_ID target
 macOS 需要实际桌面会话、Swift 编译器和系统允许的窗口捕获权限。权限阻止捕获时记录 `blocked` 及具体错误，不用其他平台截图替代。
 
 ```sh
-python3 scripts/capture-ui-acceptance-macos.py /tmp/alter-sendmer-macos-RUN_ID --binary target/debug/alter-sendmer --locale en --theme dark
-python3 scripts/native_ui_macos.py /tmp/alter-sendmer-macos-probe-RUN_ID --binary target/debug/alter-sendmer
-python3 scripts/capture-prototype-reference.py /tmp/alter-sendmer-reference-RUN_ID
+python3 scripts/capture-ui-acceptance-macos.py /tmp/alter-sendmer-macos-RUN_ID --binary target/debug/roamsend --locale en --theme dark
+python3 scripts/native_ui_macos.py /tmp/alter-sendmer-macos-probe-RUN_ID --binary target/debug/roamsend
+python3 scripts/capture-prototype-reference.py --output /tmp/alter-sendmer-reference-RUN_ID --device-scale-factor 2
 python3 scripts/compare-ui-screenshots.py <reference.png> <native.png> \
   --output /tmp/alter-sendmer-comparison-RUN_ID \
   --state-note '<平台、页面、locale、theme、尺寸、真实内容与演示内容差异>'
 ```
 
-原型捕获需要 Playwright/Chromium；图片比较需要 Pillow。macOS 当前窗框截图不能直接传入客户区等尺寸对比并宣称通过。
+原型捕获需要 Playwright 和 Chromium，图片比较需要 Pillow。使用实测客户区 PNG，并根据采集报告中的
+显示倍率设置原型的 `--device-scale-factor`。以上示例适用于 2× 显示器。
 AX 探针保留实际控件树、可执行 Action、可写 Value、窗口边界及显示模式清单。
 没有唯一可验证客户区时记录 `unavailable`，不使用固定窗框补偿。其正常退出只证明采集完成。
 

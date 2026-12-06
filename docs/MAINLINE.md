@@ -178,7 +178,7 @@ CI 增加原生窗口证据。Windows 通过独立 STA PowerShell 进程检查�
 | 规范名称 | English / 缩写 | 职责边界 | 不代表什么 |
 | --- | --- | --- | --- |
 | 核心传输层 | sendmer Core | 负责 ticket、点对点传输、重试、限速、路径安全和资源清理 | 不负责 GPUI 状态、本地化或更新界面 |
-| 桌面客户端 | AlterSendmer Desktop | 负责 GPUI 交互、配置、状态投影、历史和平台集成 | 不复制协议、缓存数据库或限速器 |
+| 桌面客户端 | RoamSend Desktop | 负责 GPUI 交互、配置、传输状态展示、历史和平台集成 | 不复制协议、缓存数据库或限速器 |
 | 传输适配器 | Transfer Adapter | 将桌面配置、取消和事件映射到 sendmer 公开 API | 不是第二套传输实现 |
 | 传输票据 | Ticket | 允许接收方连接并请求内容的 bearer capability | 不是账号、长期授权或云端分享链接 |
 | 传输会话 | Transfer Session | 一次 send 或 receive 的应用层生命周期 | 不是单条 QUIC 连接或 UI 页面 |
@@ -187,9 +187,10 @@ CI 增加原生窗口证据。Windows 通过独立 STA PowerShell 进程检查�
 | 上传速率上限 | Upload Rate Limit | 一个 sender 对所有接收方共享的 payload 上限 | 不是每个 peer 的独立配额或精确 QoS |
 | 持久接收缓存 | Persistent Receive Cache | 由 sendmer 保留已验证数据，供后续 receive 进程恢复 | 不是云存储、永久会话或跨设备同步 |
 
-项目公开名称为 `RoamSend`，GitHub 仓库为 `bruceblink/roamsend`。当前桌面应用窗口和安装包
-使用 `AlterSendmer`。内部 crate 和可执行文件使用 `alter-sendmer`，安装标识使用
-`top.likanug.alter-sendme`，配置目录沿用 `AlterSendme` 以兼容现有安装。
+项目公开名称为 `RoamSend`，GitHub 仓库为 `bruceblink/roamsend`。当前桌面窗口、应用菜单和工作区
+显示 `RoamSend`。可执行文件使用 `roamsend`，Windows 文件名为 `roamsend.exe`。
+桌面安装包沿用 `AlterSendmer`，内部 Rust 库沿用 `alter_sendmer`。
+安装标识使用 `top.likanug.alter-sendme`，配置目录沿用 `AlterSendme` 以兼容现有安装。
 
 ## 2. 产品边界与当前基线
 

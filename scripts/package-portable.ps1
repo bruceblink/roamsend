@@ -26,7 +26,7 @@ if (-not $SkipBuild) {
     }
 }
 
-$executable = Join-Path $targetDirectory 'alter-sendmer.exe'
+$executable = Join-Path $targetDirectory 'roamsend.exe'
 if (-not (Test-Path -LiteralPath $executable)) {
     throw "Build did not produce $executable"
 }
@@ -34,7 +34,7 @@ if (-not (Test-Path -LiteralPath $executable)) {
 $stage = Join-Path $root 'artifacts\portable-input'
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Get-ChildItem -LiteralPath $stage -Force -ErrorAction SilentlyContinue | Remove-Item -Force -Recurse
-Copy-Item -LiteralPath $executable -Destination (Join-Path $stage 'AlterSendmer.exe')
+Copy-Item -LiteralPath $executable -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination (Join-Path $stage 'README.md')
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $stage 'LICENSE')
 Copy-Item -LiteralPath (Join-Path $root 'PRIVACY.md') -Destination (Join-Path $stage 'PRIVACY.md')

@@ -25,10 +25,10 @@ Send and receive controls share the native workspace with live transfer status. 
 views for Activity and Settings and supports light, dark, and system themes. The desktop workspace
 follows the approved prototype style. [Design prototype](prototypes/native-transfer-workspace/)
 
-![The native transfer workspace in dark mode on macOS](assets/screenshots/workspace-macos-dark.png)
+![The RoamSend transfer workspace in dark mode on macOS](assets/screenshots/workspace-macos-dark.png)
 
-*macOS development build in Simplified Chinese, captured at 1024 × 720 logical points and 2× scale.
-The title shows the previous name, AlterSendmer.*
+*macOS development build in Simplified Chinese, captured at 1024 × 720 logical points and 2× scale
+(2048 × 1440 pixels).*
 
 ## Send and receive
 
@@ -136,7 +136,7 @@ CI starts the Windows test instance with `scripts/test-windows-native-ui.ps1` in
 process. The Linux rendering check uses a temporary profile, Xvfb and Vulkan llvmpipe:
 
 ```sh
-cargo build --locked --bin alter-sendmer
+cargo build --locked --bin roamsend
 bash scripts/capture-ui-acceptance-linux.sh /tmp/alter-sendmer-native
 ```
 
@@ -162,7 +162,7 @@ character. Linux's explicitly recorded empty-input probe temporarily edits and u
 it is separate from ordinary value reads and runs only after checking the reset's other effects.
 
 ```powershell
-cargo build --locked --bin alter-sendmer
+cargo build --locked --bin roamsend
 python scripts/test-desktop-native.py <fresh-evidence-directory>
 ```
 
@@ -178,8 +178,9 @@ workflow installs these dependencies. macOS has a separate real-window capture c
 python3 scripts/capture-ui-acceptance-macos.py /tmp/alter-sendmer-macos
 ```
 
-The macOS capture records window-frame pixels and the available accessibility capabilities.
-It does not certify native transfer workflows or unmeasured client-area geometry.
+The macOS capture saves both the full window and a client-area image cropped without resampling.
+The report records the accessibility bounds, display scale, and actual pixel dimensions.
+Use the client-area image for prototype comparisons at the same size and scale.
 
 `ALTER_SENDMER_PROFILE_DIR` selects an absolute, isolated profile directory. Theme, locale,
 preferences, history, recovery metadata, cache, and the default download directory are all rooted
@@ -196,7 +197,7 @@ Capture the reference with Playwright/Chromium, and capture native pages through
 
 ```sh
 python3 scripts/capture-prototype-reference.py --output /tmp/alter-sendmer-reference
-bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-pages target/debug/alter-sendmer --capture-pages
+bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-pages target/debug/roamsend --capture-pages
 python3 scripts/compare-ui-screenshots.py <reference.png> <native.png> \
   --output <comparison-directory> --state-note '<page, locale, theme and content state>'
 ```

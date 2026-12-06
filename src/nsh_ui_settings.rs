@@ -1,6 +1,7 @@
 //! Host-backed transfer preferences, language, appearance and update controls.
 
 use super::*;
+use crate::PRODUCT_NAME;
 use crate::nsh_bridge::NshSettingSnapshot;
 use nsh_base::{SelectItem, SelectValue, select, switch};
 
@@ -476,7 +477,7 @@ fn update_settings(snapshot: Signal<NshSnapshot>) -> impl IntoElement {
     card()
         .child(section_title(snapshot, "update.checkNow"))
         .child(
-            text(format!("AlterSendmer {}", env!("CARGO_PKG_VERSION")))
+            text(format!("{PRODUCT_NAME} {}", env!("CARGO_PKG_VERSION")))
                 .test_id("app-version")
                 .text_size(px(13.12))
                 .text_color(MUTED),

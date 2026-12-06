@@ -189,7 +189,7 @@ mod tests {
         for locale in Locale::all() {
             assert_eq!(
                 locale.lookup("appTitle"),
-                Some("AlterSendmer"),
+                Some("RoamSend"),
                 "locale {} has stale product branding",
                 locale.code()
             );

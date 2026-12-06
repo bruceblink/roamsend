@@ -222,11 +222,11 @@ class LinuxDriver:
         if pid not in self.windows:
             candidates = run("xdotool", "search", "--onlyvisible", "--pid", str(pid), check=False)
             for window in candidates.split():
-                if run("xdotool", "getwindowname", window, check=False) == "AlterSendmer":
+                if run("xdotool", "getwindowname", window, check=False) == "RoamSend":
                     self.windows[pid] = window
                     break
         if pid not in self.windows:
-            raise RuntimeError("The native PID has no visible AlterSendmer X11 client")
+            raise RuntimeError("The native PID has no visible RoamSend X11 client")
         return self.windows[pid]
 
     def activate_window(self, pid: int) -> None:

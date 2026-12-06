@@ -167,13 +167,13 @@ function Main-Window {
         $script:mainWindows.Remove($targetPid)
     }
     foreach ($root in (Roots)) {
-        if ($root.Current.Name -eq 'AlterSendmer' -and $root.Current.ControlType -eq [Windows.Automation.ControlType]::Window -and $root.Current.NativeWindowHandle) {
+        if ($root.Current.Name -eq 'RoamSend' -and $root.Current.ControlType -eq [Windows.Automation.ControlType]::Window -and $root.Current.NativeWindowHandle) {
             $handle = [IntPtr]$root.Current.NativeWindowHandle
             $script:mainWindows[$targetPid] = $handle
             return $handle
         }
     }
-    throw 'The native PID has no accessible AlterSendmer main window.'
+    throw 'The native PID has no accessible RoamSend main window.'
 }
 
 function Elements($Root) {

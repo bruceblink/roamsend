@@ -84,21 +84,21 @@ jobs:
       - name: Build native application
         id: build-native
         if: always() && steps.check.outcome == 'success'
-        run: cargo build --locked --bin alter-sendmer
+        run: cargo build --locked --bin roamsend
       - name: Strip Linux native debug sections
         id: strip-native
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'Linux'
         run: |
           strip --version
-          sha256sum target/debug/alter-sendmer
-          strip --strip-debug target/debug/alter-sendmer
-          sha256sum target/debug/alter-sendmer
+          sha256sum target/debug/roamsend
+          strip --strip-debug target/debug/roamsend
+          sha256sum target/debug/roamsend
       - name: Upload Linux native executable for acceptance debugging
         if: always() && steps.build-native.outcome == 'success' && steps.strip-native.outcome == 'success' && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-executable-Linux
-          path: target/debug/alter-sendmer
+          path: target/debug/roamsend
           retention-days: 3
           if-no-files-found: error
       - name: Capture Windows native UI
@@ -118,7 +118,7 @@ jobs:
       - name: Inspect macOS accessibility and display geometry
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'macOS'
         timeout-minutes: 4
-        run: python3 scripts/native_ui_macos.py "$RUNNER_TEMP/alter-sendmer-native/probe" --binary target/debug/alter-sendmer
+        run: python3 scripts/native_ui_macos.py "$RUNNER_TEMP/alter-sendmer-native/probe" --binary target/debug/roamsend
       - name: Exercise Windows native desktop workflows
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'Windows'
         timeout-minutes: 15
@@ -134,7 +134,7 @@ jobs:
       - name: Capture Linux prototype comparison pages
         if: always() && steps.build-native.outcome == 'success' && steps.strip-native.outcome == 'success' && runner.os == 'Linux'
         timeout-minutes: 5
-        run: bash scripts/test-desktop-native-linux.sh "$RUNNER_TEMP/alter-sendmer-native/comparison" target/debug/alter-sendmer --capture-pages
+        run: bash scripts/test-desktop-native-linux.sh "$RUNNER_TEMP/alter-sendmer-native/comparison" target/debug/roamsend --capture-pages
       - name: Compare Windows native UI with the same-platform prototype
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'Windows'
         timeout-minutes: 8

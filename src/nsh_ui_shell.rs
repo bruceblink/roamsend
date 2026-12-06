@@ -1,6 +1,7 @@
 //! Prototype shell geometry with native navigation and host-backed appearance.
 
 use super::*;
+use crate::PRODUCT_NAME;
 
 pub(super) fn header(
     snapshot: Signal<NshSnapshot>,
@@ -23,7 +24,7 @@ pub(super) fn header(
         .child(
             button()
                 .test_id("workspace-home")
-                .accessibility_label("AlterSendmer")
+                .accessibility_label(PRODUCT_NAME)
                 .on_press(move || navigate(screen, Screen::Workspace, workspace_scroll))
                 .flex_row()
                 .items_center()
@@ -38,7 +39,7 @@ pub(super) fn header(
                         .border_color(ACCENT)
                         .rounded(px(11.2))
                         .child(
-                            text("A")
+                            text("R")
                                 .font_family(MONO_FONT)
                                 .text_size(px(16.0))
                                 .line_height(px(16.0))
@@ -49,7 +50,7 @@ pub(super) fn header(
                 .child(
                     view()
                         .child(
-                            text("AlterSendmer")
+                            text(PRODUCT_NAME)
                                 .text_size(px(15.2))
                                 .line_height(px(22.8))
                                 .letter_spacing(px(-0.228))

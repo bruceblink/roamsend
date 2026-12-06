@@ -90,11 +90,23 @@ public static class AlterSendmeUiCaptureNative {
 $process = if ($ProcessId) {
     Get-Process -Id $ProcessId
 } else {
-    Get-Process alter-sendmer | Select-Object -First 1
+    Get-Process roamsend | Select-Object -First 1
 }
-$window = $process.MainWindowHandle
+$windowCondition = [Windows.Automation.PropertyCondition]::new(
+    [Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+$windowRoots = [Windows.Automation.AutomationElement]::RootElement.FindAll(
+    [Windows.Automation.TreeScope]::Children, $windowCondition)
+$window = [IntPtr]::Zero
+foreach ($candidate in $windowRoots) {
+    if ($candidate.Current.Name -eq 'RoamSend' -and
+        $candidate.Current.ControlType -eq [Windows.Automation.ControlType]::Window -and
+        $candidate.Current.NativeWindowHandle) {
+        $window = [IntPtr]$candidate.Current.NativeWindowHandle
+        break
+    }
+}
 if ($window -eq [IntPtr]::Zero) {
-    throw 'AlterSendmer does not have a visible main window.'
+    throw "RoamSend does not have a visible main window for process $($process.Id)."
 }
 
 New-Item -ItemType Directory -Path $output -Force | Out-Null

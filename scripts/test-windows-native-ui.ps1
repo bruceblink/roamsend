@@ -43,7 +43,7 @@ try {
     $env:ALTER_SENDMER_PROFILE_DIR = $profilePath
     $env:ALTER_SENDMER_WINDOW_SIZE = '1024x720'
     $env:GPUI_A11Y_ACTIVE = '1'
-    $appProcess = Start-Process -FilePath (Join-Path $root 'target/debug/alter-sendmer.exe') `
+    $appProcess = Start-Process -FilePath (Join-Path $root 'target/debug/roamsend.exe') `
         -WorkingDirectory $root -PassThru `
         -RedirectStandardOutput (Join-Path $OutputDirectory 'stdout.log') `
         -RedirectStandardError (Join-Path $OutputDirectory 'stderr.log')

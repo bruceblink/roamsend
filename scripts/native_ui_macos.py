@@ -34,7 +34,7 @@ def sha256(path: Path) -> str:
 class MacOSDriver:
     """Bounded JSON-pipe shape for eventual shared-runner integration.
 
-    Only read-only probe/tree/find/value and normal close are supported now.
+    The driver reads geometry and can activate or close the isolated test window.
     The standalone probe must run before enabling full macOS functional cases.
     """
 
@@ -143,12 +143,12 @@ def window_geometry(tree: dict, inspection: dict, requested: dict) -> dict:
         "cg_windows": inspection["windows"], "app_shell_candidates": [],
         "mechanism": "none; a missing semantic root is not replaced with a guessed frame inset",
     }
-    windows = [row for row in result["ax_windows"] if row.get("title") == "AlterSendmer"]
+    windows = [row for row in result["ax_windows"] if row.get("title") == "RoamSend"]
     if tree["truncated"]:
         result["reason"] = tree["truncation_reason"]
         return result
     if len(windows) != 1 or not windows[0].get("bounds"):
-        result["reason"] = f"Expected one bounded AXWindow titled AlterSendmer; observed {len(windows)}"
+        result["reason"] = f"Expected one bounded AXWindow titled RoamSend; observed {len(windows)}"
         return result
     window = windows[0]
     by_index = {row["index"]: row for row in nodes}
@@ -190,7 +190,7 @@ def command(*arguments: str) -> str:
     return subprocess.run(arguments, check=True, capture_output=True, text=True, timeout=15).stdout.strip()
 
 
-def wait_for_workspace(driver: MacOSDriver, app: subprocess.Popen, record: dict) -> tuple[dict, dict]:
+def wait_for_workspace(driver: MacOSDriver, app: subprocess.Popen, record: dict, *, activate=False) -> tuple[dict, dict]:
     """等待原生工作区达到请求尺寸。超时时保留最后一次原生观测。"""
     deadline = time.monotonic() + 30
     evidence = None
@@ -200,6 +200,9 @@ def wait_for_workspace(driver: MacOSDriver, app: subprocess.Popen, record: dict)
             raise RuntimeError(f"Native application exited before AX inspection: {app.returncode}")
         inspection = driver.request({"op": "probe", "pid": app.pid})
         record["last_inspection"] = inspection
+        if activate and inspection["application_registered"] and "activation_requested" not in record:
+            # 捕获进程主动显示自己的测试窗口，让 GPUI 有机会发布渲染后的无障碍节点。
+            record["activation_requested"] = driver.request({"op": "focus", "pid": app.pid})["activated"]
         if inspection["application_registered"] and inspection["windows"]:
             if not inspection["accessibility_trusted"]:
                 raise RuntimeError("AX is not currently trusted; no permission request was made")
@@ -287,7 +290,7 @@ def main() -> int:
     if sys.platform != "darwin":
         parser.error("This probe requires a real macOS desktop")
     repo = Path(__file__).resolve().parent.parent
-    binary = (args.binary or repo / "target/debug/alter-sendmer").resolve()
+    binary = (args.binary or repo / "target/debug/roamsend").resolve()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     report = {

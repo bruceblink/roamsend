@@ -10,7 +10,7 @@ if [[ ${1:-} == --help || $# -gt 3 ]]; then
     exit 0
 fi
 output=${1:-"$repo_root/artifacts/native-functional-linux"}
-binary=${2:-"$repo_root/target/debug/alter-sendmer"}
+binary=${2:-"$repo_root/target/debug/roamsend"}
 runner=test-desktop-native.py
 if [[ ${3:-} == --capture-pages ]]; then
     runner=capture-native-pages.py

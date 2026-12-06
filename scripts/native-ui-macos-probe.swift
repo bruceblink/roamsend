@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 
 // Probe only: no host messages, clipboard writes, input, display changes, or
-// permission requests. The only mutation is an explicit normal application quit.
+// permission requests. The caller can activate or quit the isolated test app.
 // Public API references:
 // https://developer.apple.com/documentation/applicationservices/axuielement_h
 // https://developer.apple.com/documentation/coregraphics/quartz-display-services
@@ -227,9 +227,12 @@ func dispatch(_ request: [String: Any]) throws -> Any {
     if operation == "display_inventory" { return try displayInventory() }
     let pid = try processID(request)
     if operation == "probe" { return windowInspection(pid) }
-    if operation == "close" {
+    if operation == "focus" || operation == "close" {
         guard let application = NSRunningApplication(processIdentifier: pid) else {
             throw ProbeError(message: "The requested application is not registered")
+        }
+        if operation == "focus" {
+            return ["activated": application.activate(options: [.activateAllWindows])]
         }
         return ["normal_quit_requested": application.terminate(), "mechanism": "NSRunningApplication.terminate"]
     }

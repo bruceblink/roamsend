@@ -1,11 +1,11 @@
 import AppKit
-import ApplicationServices
 import CryptoKit
 import Darwin
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
-// Read-only native window/pixel evidence, plus an explicit normal application quit.
-// This helper never requests Accessibility or Screen Recording consent on CI.
+// 读取截图的像素统计，或按实测矩形裁剪截图。
 func emit(_ value: Any) throws {
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
     print(String(decoding: data, as: UTF8.self))
@@ -16,10 +16,28 @@ func fail(_ message: String) -> Never {
     exit(2)
 }
 
-let arguments = Array(CommandLine.arguments.dropFirst())
-guard arguments.count == 2 else { fail("Usage: native-macos-inspect inspect|focus|quit|image PID|PNG") }
-if arguments[0] == "image" {
-    let imageData = try Data(contentsOf: URL(fileURLWithPath: arguments[1]))
+func cropScreenshot(_ sourcePath: String, _ targetPath: String, rectangle: ArraySlice<String>) throws {
+    // 按已核验的客户区像素矩形裁剪。ImageIO 写入 PNG 时不重采样。
+    let coordinates = rectangle.compactMap(Int.init)
+    guard coordinates.count == 4, coordinates[0] >= 0, coordinates[1] >= 0,
+          coordinates[2] > 0, coordinates[3] > 0,
+          let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: sourcePath) as CFURL, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+          coordinates[0] <= image.width - coordinates[2],
+          coordinates[1] <= image.height - coordinates[3],
+          let client = image.cropping(to: CGRect(x: coordinates[0], y: coordinates[1],
+                                                 width: coordinates[2], height: coordinates[3])),
+          let target = CGImageDestinationCreateWithURL(URL(fileURLWithPath: targetPath) as CFURL,
+                                                       UTType.png.identifier as CFString, 1, nil) else {
+        fail("Cannot crop the requested client rectangle from the native screenshot")
+    }
+    CGImageDestinationAddImage(target, client, nil)
+    guard CGImageDestinationFinalize(target) else { fail("Cannot write the client screenshot") }
+    try emit(["width": client.width, "height": client.height])
+}
+
+func inspectScreenshot(_ path: String) throws {
+    let imageData = try Data(contentsOf: URL(fileURLWithPath: path))
     guard let image = NSBitmapImageRep(data: imageData), let pixels = image.bitmapData else {
         fail("Native screenshot is not a readable bitmap")
     }
@@ -46,37 +64,14 @@ if arguments[0] == "image" {
         "sample_top_exclusion_pixels": 96,
         "pixel_sha256": SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
     ])
-} else {
-    guard let pid = Int32(arguments[1]), pid > 0 else { fail("A positive process identifier is required") }
-    switch arguments[0] {
-    case "focus":
-        guard let application = NSRunningApplication(processIdentifier: pid) else {
-            fail("The requested native application is not registered")
-        }
-        try emit(["activated": application.activate(options: [.activateAllWindows])])
-    case "quit":
-        guard let application = NSRunningApplication(processIdentifier: pid) else {
-            fail("The requested native application is not registered")
-        }
-        try emit(["normal_quit_requested": application.terminate()])
-    case "inspect":
-        // A live child process can precede its AppKit/LaunchServices registration.
-        // Return the observed state so the caller's bounded startup wait can poll.
-        let application = NSRunningApplication(processIdentifier: pid)
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let windows = list.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
-        try emit([
-            "application_registered": application != nil,
-            "accessibility_trusted": AXIsProcessTrusted(),
-            "screen_capture_preflight": CGPreflightScreenCaptureAccess(),
-            "windows": windows.map { item in [
-                "id": item[kCGWindowNumber as String] ?? 0,
-                "title": item[kCGWindowName as String] ?? "",
-                "bounds": item[kCGWindowBounds as String] ?? [:],
-                "owner_pid": pid,
-            ] },
-        ])
-    default:
-        fail("Unsupported native inspection operation")
-    }
+}
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+switch (arguments.first, arguments.count) {
+case ("image", 2):
+    try inspectScreenshot(arguments[1])
+case ("crop", 7):
+    try cropScreenshot(arguments[1], arguments[2], rectangle: arguments.dropFirst(3))
+default:
+    fail("Usage: native-macos-inspect image PNG | crop SOURCE TARGET X Y WIDTH HEIGHT")
 }

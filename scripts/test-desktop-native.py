@@ -724,7 +724,7 @@ class Acceptance:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Fresh evidence directory; existing directories are rejected")
-    parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parent.parent / "target" / "debug" / ("alter-sendmer.exe" if sys.platform == "win32" else "alter-sendmer"))
+    parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parent.parent / "target" / "debug" / ("roamsend.exe" if sys.platform == "win32" else "roamsend"))
     args = parser.parse_args()
     if sys.platform not in ("win32", "linux"):
         parser.error("Full native functional acceptance currently supports Windows UIA and Linux AT-SPI only")

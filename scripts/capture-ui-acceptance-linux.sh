@@ -8,12 +8,12 @@ repo_root=$(cd -- "$script_dir/.." && pwd)
 
 if [[ ${1:-} == --help || $# -gt 4 ]]; then
     echo "Usage: $0 [output-directory] [native-binary] [locale] [dark|light|system]"
-    echo "Defaults: artifacts/native-linux, target/debug/alter-sendmer, zh-CN, dark"
+    echo "Defaults: artifacts/native-linux, target/debug/roamsend, zh-CN, dark"
     exit 0
 fi
 
 output=${1:-"$repo_root/artifacts/native-linux"}
-binary=${2:-"$repo_root/target/debug/alter-sendmer"}
+binary=${2:-"$repo_root/target/debug/roamsend"}
 locale=${3:-zh-CN}
 theme=${4:-dark}
 

@@ -65,7 +65,7 @@ def main() -> int:
     repo = Path(__file__).resolve().parent.parent
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    binary = (args.binary or repo / "target/debug" / ("alter-sendmer.exe" if sys.platform == "win32" else "alter-sendmer")).resolve()
+    binary = (args.binary or repo / "target/debug" / ("roamsend.exe" if sys.platform == "win32" else "roamsend")).resolve()
     catalog = json.loads((repo / "locales" / args.locale / "common.json").read_text(encoding="utf-8"))
     revision = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True, timeout=5).strip()
     report = {

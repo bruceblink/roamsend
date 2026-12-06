@@ -47,10 +47,10 @@ def find_window(app: subprocess.Popen) -> str:
         result = run("xdotool", "search", "--onlyvisible", "--pid", str(app.pid), check=False)
         for window in result.stdout.split():
             title = run("xdotool", "getwindowname", window, check=False).stdout.strip()
-            if title == "AlterSendmer":
+            if title == "RoamSend":
                 return window
         time.sleep(0.2)
-    raise RuntimeError("No visible AlterSendmer window belonging to the native PID appeared in 30s")
+    raise RuntimeError("No visible RoamSend window belonging to the native PID appeared in 30s")
 
 
 def geometry(window: str) -> dict[str, int]:

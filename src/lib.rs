@@ -1,4 +1,4 @@
-//! Native GPUI application for AlterSendmer.
+//! Native GPUI application for RoamSend.
 
 mod app;
 mod locale;
@@ -18,6 +18,9 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+/// 桌面窗口、应用菜单和工作区显示的产品名称。
+const PRODUCT_NAME: &str = "RoamSend";
 
 struct AppAssets;
 
@@ -77,8 +80,8 @@ pub fn run(_started_at: Instant) -> Result<(), Box<dyn std::error::Error>> {
 
 fn initialize_application(cx: &mut App, (width, height): (f32, f32)) {
     cx.set_menus(vec![Menu {
-        name: "AlterSendmer".into(),
-        items: vec![MenuItem::action("Quit AlterSendmer", Quit)],
+        name: PRODUCT_NAME.into(),
+        items: vec![MenuItem::action(format!("Quit {PRODUCT_NAME}"), Quit)],
         disabled: false,
     }]);
     cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
@@ -96,23 +99,24 @@ fn initialize_application(cx: &mut App, (width, height): (f32, f32)) {
     })
     .detach();
 
+    let mut bounds = Bounds::centered(None, size(px(width), px(height)), cx);
+    if cfg!(target_os = "macos") {
+        // 居中可能产生半点坐标。使用整点起点，避免窗口服务器对边缘取整时放大客户区。
+        bounds.origin = point(bounds.origin.x.round(), bounds.origin.y.round());
+    }
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(
-            None,
-            size(px(width), px(height)),
-            cx,
-        )),
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(760.0), px(560.0))),
         is_resizable: true,
         is_minimizable: true,
         titlebar: Some(TitlebarOptions {
-            title: Some("AlterSendmer".into()),
+            title: Some(PRODUCT_NAME.into()),
             ..Default::default()
         }),
         ..Default::default()
     };
     if let Err(error) = cx.open_window(options, create_workspace) {
-        tracing::error!(error = %error, "failed to open AlterSendmer window");
+        tracing::error!(error = %error, "failed to open RoamSend window");
         cx.quit();
     }
 }
@@ -122,7 +126,7 @@ fn create_workspace(window: &mut Window, cx: &mut App) -> Entity<app::AlterSendm
         let view = AppView::new(
             NshAppOptions {
                 app_id: "top.likanug.alter-sendmer".into(),
-                title: "AlterSendmer".into(),
+                title: PRODUCT_NAME.into(),
                 appearance: app::initial_appearance(),
                 ..NshAppOptions::default()
             },
