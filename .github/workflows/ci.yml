@@ -32,10 +32,13 @@ jobs:
             dbus-x11 \
             elfutils \
             fonts-noto-cjk \
+            gir1.2-gtk-3.0 \
+            gir1.2-gdkpixbuf-2.0 \
             imagemagick \
             libasound2-dev \
             libfontconfig-dev \
             libgit2-dev \
+            librsvg2-common \
             libglib2.0-dev \
             libsqlite3-dev \
             libssl-dev \
@@ -56,6 +59,7 @@ jobs:
             python3-gi \
             python3-pyatspi \
             python3-venv \
+            util-linux \
             vulkan-tools \
             xauth \
             xclip \
@@ -107,6 +111,10 @@ jobs:
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'Windows'
         shell: powershell -NoLogo -NoProfile -Sta -File {0}
         run: .\scripts\native-ui-windows-driver.ps1 -EvidenceDirectory $env:RUNNER_TEMP -ClipboardSelfTest
+      - name: GTK sandbox and native chooser regression
+        if: always() && steps.build-native.outcome == 'success' && runner.os == 'Linux'
+        timeout-minutes: 3
+        run: bash scripts/test-native-gtk-sandbox.sh "$RUNNER_TEMP/alter-sendmer-native/gtk-sandbox"
       - name: Capture Windows native UI
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'Windows'
         timeout-minutes: 5

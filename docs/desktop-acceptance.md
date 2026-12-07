@@ -319,6 +319,49 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
   macOS CoreGraphics 真实编译与显示配置、Windows 原生操作及 Linux 完整功能需新 head 的 CI。
   不改变 12 项功能与 22 组比较门禁，不授权发布或提前合并。
 
+### 2026-12-07 GTK 沙箱与原生验收复核
+
+- 候选 head：`5ca4ba596c40fe4f1c10887937b8eface769501b`；CI 合并检出
+  `92ee1549c81d9743198a2889a3e78bb1da26496f`，
+  [CI 47791324782](https://github.com/bruceblink/roamsend/actions/runs/47791324782) 整体失败。
+- Windows 原生功能 5/12 通过、1 失败、6 受阻。接收目录选择与诊断导出已不再阻塞；
+  原型比较 22/22 完成。真实文件传输失败于 sendmer `Filesystem / Exporting`，
+  可见错误为 `unable to export transfer manifest`。不以延长等待时间或关闭 manifest 模式绕过。
+- Linux 原生功能 4/12 通过、2 失败、6 受阻。文件选择提交后未确认关闭，诊断目录路径回读失败；
+  选择器清理后更新检查、正常退出均通过。原型比较 22/22 完成，两平台仍须逐图复核。
+- macOS CI 通过。实测显示模式 1024×768 → 1280×960，精确客户区 1024×720 和 760×560，
+  backing scale 1，原始模式已恢复；不代表完整 12 项原生功能或 Retina 验收。
+- 原始 ZIP SHA-256 已实测并匹配 GitHub metadata：
+  [Windows 16046714377](https://github.com/bruceblink/roamsend/actions/runs/47791324782/artifacts/16046714377)
+  `df3a5b96f5d555bf804db6a035a6feccc2ea4939635421a386cb32031f6c0361`；
+  [Linux 16047851954](https://github.com/bruceblink/roamsend/actions/runs/47791324782/artifacts/16047851954)
+  `aa50e6331f51afa427328575367d815b0e30db1510f30344a34bb53277a65555`；
+  [macOS 16047275891](https://github.com/bruceblink/roamsend/actions/runs/47791324782/artifacts/16047275891)
+  `0c92a4c2a13ca41adbc8bd41dd172ba510dbcf16ec746266884f82ab42476b49`。
+- Sprites Ubuntu 26.04.1 / GTK 3.24 / Glycin 2.1.5 / Bubblewrap 0.11.1：原 UID 1001 的
+  CapInh、CapPrm、CapEff、CapAmb 均为 `00000000a82435fb`；bwrap 拒绝启动，
+  报 `Unexpected capabilities but not setuid, old file caps config?`。非 root 测试进程使用
+  `setpriv --inh-caps=-all --ambient-caps=-all --no-new-privs` 后四组实际权限均为零。
+  默认 Glycin SVG 图标解码 128×128 成功，未禁用 loader sandbox、修改 sysctl、文件权限或宿主安全策略。
+  额外的通用 bwrap 挂载 /proc 探针仍受隔离环境限制；实际 Glycin 启动不需要该额外挂载。
+- 统一两个 Linux 原生启动入口，新增独立 GTK 回归（不计为 RoamSend 功能验收）。
+  最终脚本在 Sprites 连续三轮通过，每轮解码 16×16 SVG、真实粘贴并选择含中文的文件和目录、
+  确认选定路径和原模态消失；三轮报告 SHA-256 均为
+  `69b49e60f44170786332d022542298fd5f45616373f9a9fb00d74e12dc3018ec`。
+  Linux 驱动回归 23/23、Windows 响应回归 4/4、Python 编译、shell 语法及差异检查通过。
+  修复真实观察到的 GTK 目录补全尾部斜杠，要求稳定路径回读，在选择/取消结束后恢复原剪贴板。
+  独立 GTK 测试不替代使用 portal 的 RoamSend 原生功能；完整新 head CI 尚待验收。
+- 核心库阻塞：从 crates.io 下载且 SHA-256 与 Cargo.lock 一致的 sendmer 0.13.0
+  (`b254ddbdc1c40e33e91d339e90b73c139a30864db5580b625612d91a70791a5c`) 中，
+  `src/core/filesystem/export.rs` 的 `export_manifest_atomically` 调用
+  `commit_staged_export_path`，后者无条件要求 `staged_metadata.is_dir()`。
+  manifest 校验允许普通文件根节点，而该导出提交条件确定性拒绝普通文件根节点。
+  Windows CI 只暴露通用导出错误，具体内层错误未记录；源码缺陷与实测失败相符。
+  [sendmer main b73fafde](https://github.com/bruceblink/sendmer/blob/b73fafde27660ea4c3330da9c718572f304a2604/src/core/filesystem/export.rs)
+  仍有相同检查，最新正式发行仍为 v0.13.0。需在核心库独立修复根类型校验，
+  保留拒绝符号链接、禁止覆盖、原子导出和失败清理，验收后正式发布再升级客户端。
+  本 PR 不修改核心仓库或引入非发行依赖；不削减任何门禁。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。
@@ -358,6 +401,7 @@ python scripts/capture-native-pages.py C:\Temp\alter-sendmer-pages-RUN_ID --bina
 
 ```sh
 bash scripts/capture-ui-acceptance-linux.sh /tmp/alter-sendmer-native-RUN_ID target/debug/roamsend zh-CN dark
+bash scripts/test-native-gtk-sandbox.sh /tmp/roamsend-gtk-sandbox-RUN_ID
 bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-functional-RUN_ID target/debug/roamsend
 bash scripts/test-desktop-native-linux.sh /tmp/alter-sendmer-pages-RUN_ID target/debug/roamsend --capture-pages
 ```
