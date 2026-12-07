@@ -115,23 +115,21 @@ $originalCursor = New-Object AlterSendmeUiCaptureNative+Point
 $originalRect = New-Object AlterSendmeUiCaptureNative+Rect
 [AlterSendmeUiCaptureNative]::GetWindowRect($window, [ref]$originalRect) | Out-Null
 $originalClipboard = $null
-$clipboardCaptured = $false
-try {
-    # Preserve all clipboard formats so the acceptance run does not overwrite user data.
-    $originalClipboard = [System.Windows.Forms.Clipboard]::GetDataObject()
-    $clipboardCaptured = $true
-} catch {
-    Write-Warning "Could not snapshot the clipboard: $($_.Exception.Message)"
-}
-
-if ($ExerciseInput -and -not $clipboardCaptured) {
-    throw "Clipboard capture failed; input checks cannot safely restore it."
+if ($ExerciseInput) {
+    if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
+        throw 'Windows clipboard input acceptance requires an STA.'
+    }
+    . (Join-Path $PSScriptRoot 'native-windows-clipboard.ps1')
+    $originalClipboard = Save-Clipboard
 }
 
 function Set-TestClipboardText([string]$Text) {
     # The receiver paste button reads the real clipboard, so deterministic state checks use text
     # injection here instead of relying on locale-specific keyboard automation.
     [System.Windows.Forms.Clipboard]::SetText($Text)
+    if ([System.Windows.Forms.Clipboard]::GetText([System.Windows.Forms.TextDataFormat]::UnicodeText) -cne $Text) {
+        throw 'The actual native clipboard did not contain the complete test input.'
+    }
 }
 
 function Get-WindowRoot {
@@ -242,6 +240,36 @@ function Input-Value($Control) {
         throw 'NSH ticket input does not expose a readable ValuePattern.'
     }
     return $value.Current.Value
+}
+
+function Wait-TicketValue([string]$Expected) {
+    # NSH dispatches native actions asynchronously. Reacquire the painted
+    # input and read its exact value, never repeat a clipboard mutation.
+    $deadline = [DateTime]::UtcNow.AddSeconds(3)
+    do {
+        try {
+            $ticket = Find-VisibleElement (Localized 'receiver.ticketLabel') 'receive-ticket'
+            if ($null -ne $ticket -and $ticket.Current.AutomationId -ceq 'receive-ticket' -and
+                $ticket.Current.ProcessId -eq $process.Id -and
+                $ticket.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit) {
+                $pattern = $null
+                if ($ticket.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern) -and
+                    $null -ne $pattern -and $pattern.Current.Value -ceq $Expected) { return }
+            }
+        } catch [System.Windows.Automation.ElementNotAvailableException] {}
+        Start-Sleep -Milliseconds 40
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw 'The real native input did not reach the expected complete value.'
+}
+
+function Paste-TestTicket([string]$Text) {
+    # Each paste is one native action. Reopen the secondary menu only if it
+    # is not visible; it can close when its action is dispatched.
+    if ($null -eq (Find-VisibleElement (Localized 'receiver.pasteFromClipboard') 'paste_ticket')) {
+        Click-Named 'workspace.receiveOptions' 'receive-options'
+    }
+    Set-TestClipboardText $Text
+    Click-Named 'receiver.pasteFromClipboard' 'paste_ticket'
 }
 
 function Resize-Client([int]$Width, [int]$Height) {
@@ -401,38 +429,24 @@ try {
         if (-not (Find-NamedControl 'receiver.ticketLabel').Current.HasKeyboardFocus) {
             throw 'Shift+Tab did not return focus to the ticket input.'
         }
-        # The compact composer exposes secondary actions through its native menu.
-        if ($null -eq (Find-VisibleElement (Localized 'receiver.pasteFromClipboard') 'paste_ticket')) {
-            Click-Named 'workspace.receiveOptions' 'receive-options'
-        }
-        Set-TestClipboardText 'not-a-ticket'
-        Click-Named 'receiver.pasteFromClipboard' 'paste_ticket'
-        if ((Input-Value (Find-NamedControl 'receiver.ticketLabel')) -ne 'not-a-ticket') {
-            throw 'Pasted ticket did not synchronize to the native input.'
-        }
+        Paste-TestTicket 'not-a-ticket'
+        Wait-TicketValue 'not-a-ticket'
         $maximumTicket = 'x' * 16384
-        Set-TestClipboardText $maximumTicket
-        Click-Named 'receiver.pasteFromClipboard' 'paste_ticket'
-        if ((Input-Value (Find-NamedControl 'receiver.ticketLabel')) -cne $maximumTicket) {
-            throw 'A ticket at the 16384-byte limit was rejected or truncated.'
-        }
-        Set-TestClipboardText ('x' * 16385)
-        Click-Named 'receiver.pasteFromClipboard' 'paste_ticket'
-        if ((Input-Value (Find-NamedControl 'receiver.ticketLabel')) -cne $maximumTicket) {
-            throw 'Oversized paste changed the previously accepted input.'
-        }
+        Paste-TestTicket $maximumTicket
+        Wait-TicketValue $maximumTicket
+        Paste-TestTicket ('x' * 16385)
         $expectedError = (Localized 'receiver.ticketTooLong').Replace('{{max}}', '16384')
         $errorControl = Find-NamedElement $expectedError '' $true
         Bring-IntoView $errorControl
+        # Confirm rejection before checking that the previous exact value
+        # survived; a pre-dispatch observation could otherwise pass falsely.
+        Wait-TicketValue $maximumTicket
         Save-WindowScreenshot 'nsh-ticket-limit.png'
         $ticket = Find-NamedControl 'receiver.ticketLabel'
         Bring-IntoView $ticket
         $ticket.SetFocus()
         [System.Windows.Forms.SendKeys]::SendWait('^a{BACKSPACE}')
-        Start-Sleep -Milliseconds 350
-        if (-not [string]::IsNullOrEmpty((Input-Value (Find-NamedControl 'receiver.ticketLabel')))) {
-            throw 'The test ticket could not be cleared after input acceptance.'
-        }
+        Wait-TicketValue ''
         $observations.Add('Ticket keyboard navigation, clipboard synchronization, complete 16384-byte input and oversized rejection verified')
     }
     $revision = (& git -C $root rev-parse HEAD).Trim()
@@ -452,10 +466,7 @@ try {
         $originalRect.Left, $originalRect.Top,
         $originalRect.Right - $originalRect.Left, $originalRect.Bottom - $originalRect.Top, 0x0014) | Out-Null
     [AlterSendmeUiCaptureNative]::SetCursorPos($originalCursor.X, $originalCursor.Y) | Out-Null
-    if ($clipboardCaptured -and $ExerciseInput) {
-        try {
-            if ($null -eq $originalClipboard) { [System.Windows.Forms.Clipboard]::Clear() }
-            else { [System.Windows.Forms.Clipboard]::SetDataObject($originalClipboard) }
-        } catch { Write-Warning "Could not restore the clipboard: $($_.Exception.Message)" }
+    if ($ExerciseInput) {
+        Restore-Clipboard $originalClipboard
     }
 }
