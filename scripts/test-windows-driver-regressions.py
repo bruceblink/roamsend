@@ -25,6 +25,12 @@ class WindowsResponseRegression(unittest.TestCase):
         driver = self.driver({"ok": True, "value": value})
         self.assertEqual(driver.request({"op": "focus"}), value)
 
+    def test_leave_edit_retains_actual_focus_evidence(self):
+        value = {"id": "receive-primary", "focused": True, "ticket_focus_cleared": True, "tab_sent": True}
+        driver = self.driver({"ok": True, "value": value})
+        self.assertEqual(driver.request({"op": "leave_edit", "match": {"id": "receive-ticket"}}), value)
+        self.assertEqual(json.loads(driver.process.stdin.getvalue())["op"], "leave_edit")
+
     def test_error_retains_source_location_without_request_payload(self):
         driver = self.driver({"ok": False, "error": "failed", "location": {
             "operation": "dialog", "line": 123, "error_id": "NativeFailure",
