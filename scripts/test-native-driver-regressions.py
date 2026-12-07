@@ -218,13 +218,52 @@ class ChooserRegression(unittest.TestCase):
         self.driver = LinuxDriver.__new__(LinuxDriver)
 
     def test_chooser_must_be_gone_and_main_foreground(self):
-        with patch.object(self.driver, "window", return_value="10"), patch("native_ui_linux.run") as run:
-            run.side_effect = ["20"]
+        with patch.object(self.driver, "window", return_value="10"), \
+             patch("native_ui_linux.run") as run, \
+             patch.object(self.driver, "visible_chooser_windows") as visible:
+            run.return_value = "20"
             self.assertFalse(self.driver.chooser_closed(42, "20", 77))
-            run.side_effect = ["10", "20\n30"]
+            visible.assert_not_called()
+            run.return_value = "10"
+            visible.return_value = {"20", "30"}
             self.assertFalse(self.driver.chooser_closed(42, "20", 77))
-            run.side_effect = ["10", "30"]
+            visible.return_value = {"30"}
             self.assertTrue(self.driver.chooser_closed(42, "20", 77))
+
+    def test_window_enumeration_failure_is_not_dismissal(self):
+        from types import SimpleNamespace
+        with patch("native_ui_linux.subprocess.run") as run:
+            run.return_value = SimpleNamespace(returncode=1, stdout="", stderr="")
+            self.assertEqual(self.driver.visible_chooser_windows(77), set())
+            run.return_value = SimpleNamespace(returncode=1, stdout="", stderr="Cannot open display")
+            with self.assertRaisesRegex(RuntimeError, "Cannot verify"):
+                self.driver.visible_chooser_windows(77)
+            run.return_value = SimpleNamespace(returncode=0, stdout="20\n30\n", stderr="")
+            self.assertEqual(self.driver.visible_chooser_windows(77), {"20", "30"})
+
+    def test_closed_chooser_can_restore_requester_foreground(self):
+        self.driver.request_journal = None
+        with patch.object(self.driver, "window", return_value="10"), \
+             patch.object(self.driver, "chooser_closed", side_effect=[False, True]), \
+             patch.object(self.driver, "visible_chooser_windows", return_value=set()), \
+             patch("native_ui_linux.run", return_value="") as run, \
+             patch("native_ui_linux.time.sleep"):
+            self.assertTrue(self.driver.wait_chooser_closed(42, "20", 77, 1))
+            run.assert_any_call("xdotool", "windowactivate", "10", timeout=1)
+
+    def test_live_or_replacement_chooser_never_reactivates_requester(self):
+        self.driver.request_journal = None
+        for visible in ("20", "30"):
+            with self.subTest(visible=visible), \
+                 patch.object(self.driver, "window", return_value="10"), \
+                 patch.object(self.driver, "chooser_closed", return_value=False), \
+                 patch.object(self.driver, "visible_chooser_windows", return_value={visible}) as windows, \
+                 patch("native_ui_linux.run") as run, \
+                 patch("native_ui_linux.time.monotonic", side_effect=[0, 0, 2]), \
+                 patch("native_ui_linux.time.sleep"):
+                self.assertFalse(self.driver.wait_chooser_closed(42, "20", 77, 1))
+                windows.assert_called_once_with(77)
+                run.assert_not_called()
 
     def test_click_requires_current_modal_and_in_bounds_enabled_button(self):
         from types import SimpleNamespace

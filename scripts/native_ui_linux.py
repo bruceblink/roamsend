@@ -530,19 +530,42 @@ class LinuxDriver:
                 continue
         return None
 
+    @staticmethod
+    def visible_chooser_windows(owner: int) -> set[str]:
+        result = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--pid", str(owner)],
+            capture_output=True, text=True, timeout=2, check=False,
+        )
+        windows = result.stdout.split()
+        if result.returncode == 1 and not windows and not result.stderr.strip():
+            return set()  # xdotool reports no matches with exit status 1.
+        if result.returncode != 0 or not windows or any(not item.isdecimal() for item in windows):
+            raise RuntimeError("Cannot verify visible native chooser windows")
+        return set(windows)
+
     def chooser_closed(self, pid: int, window: str, owner: int) -> bool:
         # Action success is not modal dismissal. Require the original window
         # to disappear and the intended main window to regain the foreground.
         if run("xdotool", "getactivewindow", check=False) != self.window(pid):
             return False
-        visible = run("xdotool", "search", "--onlyvisible", "--pid", str(owner), check=False)
-        return window not in visible.split()
+        visible = self.visible_chooser_windows(owner)
+        return window not in visible
 
     def wait_chooser_closed(self, pid: int, window: str, owner: int, seconds: float) -> bool:
         deadline = time.monotonic() + seconds
+        activation_requested = False
+        main = self.window(pid)
         while time.monotonic() < deadline:
             if self.chooser_closed(pid, window, owner):
                 return True
+            # A real portal can dismiss its window before the window manager
+            # returns focus to the requester. Never activate through a live
+            # modal, or while the same modal owner has another visible window.
+            visible = self.visible_chooser_windows(owner)
+            if not activation_requested and window not in visible and not (visible - {main}):
+                activation_requested = True
+                self.stage("chooser/restore_foreground", chooser_window=window, chooser_pid=owner)
+                run("xdotool", "windowactivate", main, timeout=1)
             time.sleep(0.08)
         return False
 
@@ -605,32 +628,45 @@ class LinuxDriver:
             if entry is None:
                 raise RuntimeError("The foreground native file chooser location field is unavailable")
             path = str(Path(request["path"]).resolve())
-            if not entry.get_editable_text_iface().set_text_contents(path):
-                raise RuntimeError("The native file chooser rejected the fixture path")
-            # Read back the live focused entry, never infer acceptance from
-            # EditableText's return code alone.
-            deadline = time.monotonic() + 3
-            while time.monotonic() < deadline:
-                confirmed = False
-                for element in self.elements([current_dialog()]):
-                    try:
-                        if element.get_state_set().contains(Atspi.StateType.FOCUSED):
-                            iface = element.get_text_iface()
-                            if iface is not None and Atspi.Text.get_text(iface, 0, -1) == path:
-                                confirmed = True
-                                break
-                    except GLib.Error:
-                        continue
-                if confirmed:
-                    break
-                time.sleep(0.08)
-            else:
-                raise RuntimeError("The foreground chooser did not read back the complete fixture path")
+            # GTK's location completion reacts to real key/paste events.
+            # AT-SPI EditableText.set_text_contents alone may leave the chooser
+            # in a different state from an actual user edit.
+            original_owner = clipboard_owner()
+            original = self.clipboard_read() if original_owner else b""
+            try:
+                self.clipboard_write(path)
+                current_dialog()
+                if run("xdotool", "getwindowfocus", check=False) != window:
+                    raise RuntimeError("The native GTK chooser does not own keyboard focus")
+                run("xdotool", "key", "--clearmodifiers", "ctrl+a", "ctrl+v")
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    confirmed = False
+                    for element in self.elements([current_dialog()]):
+                        try:
+                            if element.get_state_set().contains(Atspi.StateType.FOCUSED):
+                                iface = element.get_text_iface()
+                                if iface is not None and Atspi.Text.get_text(iface, 0, -1) == path:
+                                    confirmed = True
+                                    break
+                        except GLib.Error:
+                            continue
+                    if confirmed:
+                        break
+                    time.sleep(0.08)
+                else:
+                    raise RuntimeError("The foreground chooser did not read back the complete fixture path")
+            finally:
+                self.restore_clipboard(original_owner, original)
+            self.stage("chooser/path_verified", chooser_window=window, chooser_pid=owner)
             # The GTK location entry handles Return to commit a typed path.
             # An accessibility button action can report true while leaving the
             # modal open (observed in CI). Submit the verified live field first.
             current_dialog()
+            if run("xdotool", "getwindowfocus", check=False) != window:
+                raise RuntimeError("The native GTK chooser lost keyboard focus before submission")
             run("xdotool", "key", "--clearmodifiers", "Return")
+            self.stage("chooser/submitted", chooser_window=window, chooser_pid=owner)
             if self.wait_chooser_closed(pid, window, owner, 1.2):
                 accepted = True
                 return {"title": title, "kind": request["kind"], "mechanism": "Linux foreground GTK chooser / AT-SPI path readback / Return / verified modal dismissal", "chooser_pid": owner}
@@ -639,16 +675,26 @@ class LinuxDriver:
             # For a file, do not replay a potentially in-flight submission.
             if request["kind"] != "directory":
                 raise RuntimeError("The native file chooser did not close after submitting the verified location")
+            deadline = time.monotonic() + 3
             accept = None
-            for name in (request.get("accept", ""), "Open", "Select", "Select Folder", "Choose", "Save"):
-                if name:
-                    accept = self.find_in([current_dialog()], {"name": name, "role": "Button"})
-                    if accept is not None:
-                        break
+            while time.monotonic() < deadline and accept is None:
+                if self.chooser_closed(pid, window, owner):
+                    accepted = True
+                    return {"title": title, "kind": request["kind"], "mechanism": "Linux GTK chooser / verified dismissal after native Return", "chooser_pid": owner}
+                for name in (request.get("accept", ""), "Open", "Select", "Select Folder", "Choose", "Save"):
+                    if name:
+                        candidate = self.find_in([current_dialog()], {"name": name, "role": "Button"})
+                        if candidate is not None:
+                            state = self.summary(candidate)
+                            if state["enabled"] and not state["offscreen"]:
+                                accept = candidate
+                                break
+                if accept is None:
+                    time.sleep(0.08)
             if accept is None:
-                raise RuntimeError("The foreground native file chooser acceptance button is unavailable")
+                raise RuntimeError("The foreground native file chooser acceptance button is unavailable or disabled")
             self.click_chooser_button(pid, (window, owner, title), accept)
-            if not self.wait_chooser_closed(pid, window, owner, 3):
+            if not self.wait_chooser_closed(pid, window, owner, max(0.01, deadline - time.monotonic())):
                 raise RuntimeError("The native directory chooser did not close after the acceptance click")
             accepted = True
             return {"title": title, "kind": request["kind"], "mechanism": "Linux foreground GTK chooser / AT-SPI path readback / native button click / verified modal dismissal", "chooser_pid": owner}
@@ -656,9 +702,21 @@ class LinuxDriver:
             # A failed chooser must not keep blocking unrelated test cases.
             # Cancel only the exact foreground chooser that we identified.
             if not accepted:
-                current = self.active_dialog(pid)
-                if current is not None and current[:3] == (window, owner, title):
-                    run("xdotool", "key", "--clearmodifiers", "Escape")
+                try:
+                    current = self.active_dialog(pid)
+                    if current is not None and current[:3] == (window, owner, title):
+                        # Escape may only dismiss the location-entry completion.
+                        # Prefer the real Cancel button of this verified modal.
+                        cancel = self.find_in([current[3]], {"name": "Cancel", "role": "Button"})
+                        if cancel is not None and self.summary(cancel)["enabled"]:
+                            self.click_chooser_button(pid, (window, owner, title), cancel)
+                        else:
+                            run("xdotool", "key", "--clearmodifiers", "Escape")
+                    closed = self.wait_chooser_closed(pid, window, owner, 2)
+                    self.stage("chooser/cleanup", chooser_window=window, chooser_pid=owner, dismissal_verified=closed)
+                except Exception as cleanup_error:
+                    self.stage("chooser/cleanup_error", chooser_window=window, chooser_pid=owner, error_type=type(cleanup_error).__name__)
+
 
     def request(self, request: dict):
         self.request_sequence += 1
