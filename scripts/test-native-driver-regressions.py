@@ -249,6 +249,32 @@ class ChooserRegression(unittest.TestCase):
             run.return_value = SimpleNamespace(returncode=0, stdout="20\n30\n", stderr="")
             self.assertEqual(self.driver.visible_chooser_windows(77), {"20", "30"})
 
+    def test_window_enumeration_retries_partial_x11_results(self):
+        from types import SimpleNamespace
+        complete = SimpleNamespace(returncode=0, stdout="20\n30\n", stderr="")
+        partial = SimpleNamespace(returncode=0, stdout="30\n", stderr="BadWindow")
+        vanished = SimpleNamespace(returncode=1, stdout="", stderr="BadWindow")
+        with patch("native_ui_linux.subprocess.run", side_effect=[partial, vanished, complete]) as run, \
+             patch("native_ui_linux.time.sleep"):
+            self.assertEqual(self.driver.visible_chooser_windows(77), {"20", "30"})
+            self.assertEqual(run.call_count, 3)
+        with patch("native_ui_linux.subprocess.run", return_value=partial), \
+             patch("native_ui_linux.time.sleep"), self.assertRaisesRegex(RuntimeError, "x11_diagnostic"):
+            self.driver.visible_chooser_windows(77)
+
+    def test_chooser_location_stability_restarts_after_a_changed_sample(self):
+        elapsed = [0.0]
+        path = "/fixture/dir"
+        samples = iter([path, path, "/different", path, path, path, path, path])
+        def sleep(seconds):
+            elapsed[0] += seconds
+        with patch.object(self.driver, "focused_chooser_location", side_effect=lambda dialog: next(samples)) as read, \
+             patch("native_ui_linux.time.monotonic", side_effect=lambda: elapsed[0]), \
+             patch("native_ui_linux.time.sleep", side_effect=sleep):
+            self.driver.wait_chooser_location(lambda: object(), path, "directory")
+            self.assertEqual(read.call_count, 8)
+            self.assertGreaterEqual(elapsed[0], 0.55)
+
     def test_closed_chooser_can_restore_requester_foreground(self):
         self.driver.request_journal = None
         with patch.object(self.driver, "window", return_value="10"), \

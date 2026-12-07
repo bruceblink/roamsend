@@ -532,16 +532,34 @@ class LinuxDriver:
 
     @staticmethod
     def visible_chooser_windows(owner: int) -> set[str]:
-        result = subprocess.run(
-            ["xdotool", "search", "--onlyvisible", "--pid", str(owner)],
-            capture_output=True, text=True, timeout=2, check=False,
-        )
-        windows = result.stdout.split()
-        if result.returncode == 1 and not windows and not result.stderr.strip():
-            return set()  # xdotool reports no matches with exit status 1.
-        if result.returncode != 0 or not windows or any(not item.isdecimal() for item in windows):
-            raise RuntimeError("Cannot verify visible native chooser windows")
-        return set(windows)
+        # X11 windows can disappear while xdotool recursively queries their
+        # properties. Retry only the read, never the submit/cancel action.
+        # A failed or partial enumeration is not evidence of dismissal.
+        last_failure = "unknown"
+        for attempt in range(3):
+            try:
+                result = subprocess.run(
+                    ["xdotool", "search", "--onlyvisible", "--pid", str(owner)],
+                    capture_output=True, text=True, timeout=0.35, check=False,
+                )
+            except subprocess.TimeoutExpired:
+                last_failure = "query_timeout"
+            else:
+                windows = result.stdout.split()
+                stderr = result.stderr.strip()
+                if result.returncode == 1 and not windows and not stderr:
+                    return set()  # xdotool reports no matches with exit status 1.
+                if (result.returncode == 0 and windows and not stderr
+                        and all(item.isdecimal() for item in windows)):
+                    return set(windows)
+                # Avoid recording potentially private window titles or paths.
+                if "cannot open display" in stderr.lower():
+                    raise RuntimeError("Cannot verify visible native chooser windows: display unavailable")
+                reason = "x11_diagnostic" if stderr else "invalid_result"
+                last_failure = f"exit={result.returncode}; reason={reason}; entries={len(windows)}"
+            if attempt < 2:
+                time.sleep(0.04)
+        raise RuntimeError(f"Cannot verify visible native chooser windows: {last_failure}")
 
     def chooser_closed(self, pid: int, window: str, owner: int) -> bool:
         # Action success is not modal dismissal. Require the original window
@@ -596,6 +614,38 @@ class LinuxDriver:
         # permission to accept a basename, a different path or another file.
         return value == path or (kind == "directory" and value == path.rstrip("/") + "/")
 
+    def focused_chooser_location(self, dialog) -> str | None:
+        locations = []
+        for element in self.elements([dialog]):
+            try:
+                states = element.get_state_set()
+                if (states.contains(Atspi.StateType.FOCUSED)
+                        and states.contains(Atspi.StateType.SHOWING)
+                        and element.get_editable_text_iface() is not None):
+                    iface = element.get_text_iface()
+                    if iface is not None:
+                        locations.append(Atspi.Text.get_text(iface, 0, -1))
+            except GLib.Error:
+                continue
+        # Never accept a read from multiple ambiguous focused controls.
+        return locations[0] if len(locations) == 1 else None
+
+    def wait_chooser_location(self, current_dialog, path: str, kind: str) -> None:
+        deadline = time.monotonic() + 3
+        stable_since = None
+        while time.monotonic() < deadline:
+            value = self.focused_chooser_location(current_dialog())
+            now = time.monotonic()
+            if value is not None and self.chooser_path_matches(value, path, kind):
+                if stable_since is None:
+                    stable_since = now
+                elif now - stable_since >= 0.3:
+                    return
+            else:
+                stable_since = None
+            time.sleep(0.08)
+        raise RuntimeError("The foreground chooser did not read back the complete stable fixture path")
+
     def dialog(self, pid: int, request: dict) -> dict:
         deadline = time.monotonic() + 12
         observed = None
@@ -647,27 +697,10 @@ class LinuxDriver:
             if run("xdotool", "getwindowfocus", check=False) != window:
                 raise RuntimeError("The native GTK chooser does not own keyboard focus")
             run("xdotool", "key", "--clearmodifiers", "ctrl+a", "ctrl+v")
-            deadline = time.monotonic() + 3
-            stable_reads = 0
-            while time.monotonic() < deadline:
-                confirmed = False
-                for element in self.elements([current_dialog()]):
-                    try:
-                        if element.get_state_set().contains(Atspi.StateType.FOCUSED):
-                            iface = element.get_text_iface()
-                            if iface is not None and self.chooser_path_matches(
-                                Atspi.Text.get_text(iface, 0, -1), path, request["kind"]
-                            ):
-                                confirmed = True
-                                break
-                    except GLib.Error:
-                        continue
-                stable_reads = stable_reads + 1 if confirmed else 0
-                if stable_reads >= 2:
-                    break
-                time.sleep(0.08)
-            else:
-                raise RuntimeError("The foreground chooser did not read back the complete stable fixture path")
+            # GTK path completion may still be running when the first two
+            # samples agree. Require a short continuous stable observation
+            # inside the existing three-second readback deadline.
+            self.wait_chooser_location(current_dialog, path, request["kind"])
             # Keep the actual clipboard owner until selection or cancellation
             # finishes, as in the successful isolated GTK fixture. Restore in
             # finally so failed/cancelled operations cannot leak fixture data.
@@ -675,9 +708,10 @@ class LinuxDriver:
             # The GTK location entry handles Return to commit a typed path.
             # An accessibility button action can report true while leaving the
             # modal open (observed in CI). Submit the verified live field first.
-            current_dialog()
-            if run("xdotool", "getwindowfocus", check=False) != window:
-                raise RuntimeError("The native GTK chooser lost keyboard focus before submission")
+            location = self.focused_chooser_location(current_dialog())
+            if (location is None or not self.chooser_path_matches(location, path, request["kind"])
+                    or run("xdotool", "getwindowfocus", check=False) != window):
+                raise RuntimeError("The native GTK chooser location or keyboard focus changed before submission")
             run("xdotool", "key", "--clearmodifiers", "Return")
             self.stage("chooser/submitted", chooser_window=window, chooser_pid=owner)
             if self.wait_chooser_closed(pid, window, owner, 1.2):

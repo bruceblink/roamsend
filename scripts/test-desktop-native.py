@@ -563,7 +563,13 @@ class Acceptance:
         for attempt in range(2):
             before_control = wait_for("an enabled native update check with an available Action", enabled_check, timeout=45)
             previous_status = read_status()
-            self.press(app, "update.checkNow", "check_updates", role="Button")
+            if sys.platform == "win32":
+                # Use the existing guarded physical button activation path.
+                # A successful UIA Invoke alone does not prove a native update
+                # request actually started. Keep the busy/result gate below.
+                self.ui(app, "click_button", match=self.match(app, "update.checkNow", "check_updates", role="Button"))
+            else:
+                self.press(app, "update.checkNow", "check_updates", role="Button")
             observed_checking = False
             checking_control = None
             request_observed = False

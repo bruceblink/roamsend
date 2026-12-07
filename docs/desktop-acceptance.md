@@ -391,6 +391,38 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
   共用 clipboard P/Invoke 声明编译及差异检查通过。Windows 实际交互仍须 CI。
   不变更 12 项功能、22 组比较、原型及发布门禁。
 
+### 2026-12-07 完整截图恢复、核心合并与选择器竞争修复
+
+- [CI 47811068068](https://github.com/bruceblink/roamsend/actions/runs/47811068068)，
+  head `047cbc107d38a8bd81c410a2c3a09b3531db91a0`。macOS job 通过，Windows/Linux
+  均完成 22/22 原型比较；两个平台的原生功能仍分别为 4/12、4/12 通过，
+  各 2 项失败、6 项受阻。Linux 独立 GTK 沙箱回归通过，Windows 基础输入 smoke 通过。
+- Linux 发送源文件选择在提交后窗口枚举返回不确定结果；诊断目录的真实确认按钮存在但禁用。
+  日志未保留旧窗口枚举 stderr，不能确定具体 X11 错误。新候选对失败、部分结果进行
+  有界只读重查，持续失败时保留错误；不把枚举失败视为模态关闭。路径需在原 3 秒期限内
+  连续稳定 300 ms，提交前再次验证唯一可见焦点编辑内容和实际窗口焦点。
+  该修复仍需应用原生 CI 确认，不能宣称目录选择已经通过。
+- Windows 接收端原生日志仍记录 `Filesystem / Exporting`；独立更新检查未观察到新状态。
+  更新检查候选复用已有的真实鼠标命中校验，不重复触发操作，不降低原有忙碌/结果断言。
+- 原始 ZIP SHA-256 已核对 GitHub metadata：
+  [Windows 16057750038](https://github.com/bruceblink/roamsend/actions/runs/47811068068/artifacts/16057750038)
+  `fe015d2d209204d9d794b8271d986ac02a63b5614fe7f97222c9e19faeb0c332`；
+  [Linux 16056491625](https://github.com/bruceblink/roamsend/actions/runs/47811068068/artifacts/16056491625)
+  `a7d44a633080a99184ba4522e03a5065a5af90ec2ef5e2faed6383a5c1b2246d`；
+  [macOS 16056247213](https://github.com/bruceblink/roamsend/actions/runs/47811068068/artifacts/16056247213)
+  `bb6091b18856d1b18e93295228966153ab5062f1c62bdf126a950525db72622a`。
+- Sprites 独立真实 XDG FileChooser portal 实验：保持非 root 权限收敛及 Glycin 沙箱，
+  使用真实 GTK portal 窗口、键盘和剪贴板选择 Unicode 目录；分别对带/不带尾部斜杠路径
+  验证 portal 返回码 0 和准确的 file URI（3 次成功）。完整 AT-SPI 驱动复验两次超时，
+  栈停在远端辅助功能遍历；同时记录隔离环境 /dev/fuse 拒绝。独立 portal 实验不替代
+  RoamSend 应用验收，也不足以证明禁用确认按钮的具体原因。
+- [sendmer PR #17](https://github.com/bruceblink/sendmer/pull/17) 已通过 20/20 CI 及当前提交
+  代码、安全审查，以 rebase 合入 main `e8d8cdce50c9424f3900f6b7d6e7332947d7eef3`；
+  主线 tree 与验收候选一致，五个发行目标的新增单文件回归通过。尚无包含该修复的新正式版本，
+  本客户端继续使用已锁定的 0.13.0，未使用未经发行的 git 依赖或关闭 TM1。
+- 本轮隔离环境 Linux 驱动 25/25、便携 Windows/设置回归 5/5、Python 编译、Rust 源码大小
+  及 Git 差异检查通过；保留全部 12 项功能及 22 组比较门禁。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。
