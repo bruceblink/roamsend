@@ -29,6 +29,7 @@ public static class NativeAcceptanceWin {
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint param, out Rect value, uint flags);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     private delegate bool EnumWindowCallback(IntPtr h, IntPtr data);
@@ -246,6 +247,7 @@ function Installed-FontEvidence {
 
 function Write-DisplayEvidence {
     $script:displayEvidence.current = [NativeAcceptanceDisplay]::Current()
+    $script:displayEvidence.work_area = Work-Area
     $script:displayEvidence | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-display.json')
 }
 
@@ -254,8 +256,17 @@ function Display-Bounds {
         [NativeAcceptanceWin]::GetSystemMetrics(78), [NativeAcceptanceWin]::GetSystemMetrics(79))
 }
 
+function Work-Area {
+    $rect = [NativeAcceptanceWin+Rect]::new()
+    # SPI_GETWORKAREA: primary monitor work area, excluding taskbar.
+    if (-not [NativeAcceptanceWin]::SystemParametersInfo(0x0030, 0, [ref]$rect, 0)) {
+        throw 'Cannot read the real desktop work area.'
+    }
+    return [Drawing.Rectangle]::FromLTRB($rect.Left, $rect.Top, $rect.Right, $rect.Bottom)
+}
+
 function Ensure-DisplaySize([int]$Width, [int]$Height) {
-    $bounds = Display-Bounds
+    $bounds = Work-Area
     if ($bounds.Width -ge $Width -and $bounds.Height -ge $Height) { return }
     $supported = @([NativeAcceptanceDisplay]::Supported())
     $script:displayEvidence.supported_sizes = @($supported | ForEach-Object { "$($_.PelsWidth)x$($_.PelsHeight)@$($_.DisplayFrequency)" } | Sort-Object -Unique)
@@ -270,13 +281,65 @@ function Ensure-DisplaySize([int]$Width, [int]$Height) {
         if ($applied -eq 0) {
             $script:displayChanged = $true
             Start-Sleep -Milliseconds 400
-            $bounds = Display-Bounds
+            $bounds = Work-Area
             Write-DisplayEvidence
             if ($bounds.Width -ge $Width -and $bounds.Height -ge $Height) { return }
         }
     }
     Write-DisplayEvidence
-    throw "No real supported display mode can contain the requested ${Width}x${Height} native client. Inspect windows-display.json."
+    throw "No real supported display work area can contain the requested ${Width}x${Height} native client. Inspect windows-display.json."
+}
+
+function Native-Geometry {
+    $outer = [NativeAcceptanceWin+Rect]::new()
+    $client = [NativeAcceptanceWin+Rect]::new()
+    $origin = [NativeAcceptanceWin+Point]::new()
+    if (-not [NativeAcceptanceWin]::GetWindowRect($script:handle, [ref]$outer) -or
+        -not [NativeAcceptanceWin]::GetClientRect($script:handle, [ref]$client) -or
+        -not [NativeAcceptanceWin]::ClientToScreen($script:handle, [ref]$origin)) {
+        throw 'Cannot measure the actual native frame and client.'
+    }
+    return @{
+        frame = [Drawing.Rectangle]::FromLTRB($outer.Left, $outer.Top, $outer.Right, $outer.Bottom)
+        client = [Drawing.Rectangle]::new($origin.X, $origin.Y, $client.Right - $client.Left, $client.Bottom - $client.Top)
+    }
+}
+
+function Place-NativeClient([int]$Width, [int]$Height) {
+    [void][NativeAcceptanceWin]::ShowWindow($script:handle, 9)
+    for ($attempt = 0; $attempt -lt 3; $attempt++) {
+        $geometry = Native-Geometry
+        $frameWidth = $Width + $geometry.frame.Width - $geometry.client.Width
+        $frameHeight = $Height + $geometry.frame.Height - $geometry.client.Height
+        Ensure-DisplaySize $frameWidth $frameHeight
+        # Display/DPI changes may change the native decoration margins.
+        $geometry = Native-Geometry
+        $frameWidth = $Width + $geometry.frame.Width - $geometry.client.Width
+        $frameHeight = $Height + $geometry.frame.Height - $geometry.client.Height
+        $work = Work-Area
+        if ($work.Width -lt $frameWidth -or $work.Height -lt $frameHeight) { continue }
+        $placed = [NativeAcceptanceWin]::SetWindowPos($script:handle, [IntPtr]::Zero,
+            $work.Left, $work.Top, $frameWidth, $frameHeight, 0x0014)
+        if (-not $placed) { throw 'SetWindowPos rejected the requested native frame.' }
+        Start-Sleep -Milliseconds 300
+        $actual = Native-Geometry
+        $work = Work-Area
+        if ($actual.client.Width -eq $Width -and $actual.client.Height -eq $Height -and
+            $work.Contains($actual.frame) -and $work.Contains($actual.client)) {
+            $script:displayEvidence.last_placement = @{ frame = $actual.frame; client = $actual.client; work_area = $work }
+            Write-DisplayEvidence
+            return
+        }
+    }
+    throw 'The real desktop work area cannot contain the complete requested native frame and client.'
+}
+
+function Ensure-InteractiveClient {
+    $geometry = Native-Geometry
+    $work = Work-Area
+    if (-not $work.Contains($geometry.frame) -or -not $work.Contains($geometry.client)) {
+        Place-NativeClient $geometry.client.Width $geometry.client.Height
+    }
 }
 
 function Roots {
@@ -664,7 +727,9 @@ function Write-PickerObservation([string]$Stage, $Handles) {
     $record | ConvertTo-Json -Compress -Depth 5 | Add-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-picker-observations.jsonl')
 }
 
-function Click-VerifiedButton($Match) {
+function Click-VerifiedButton($Match, [string]$PickerAction = '') {
+    # A client inside the monitor can still overlap the taskbar.
+    Ensure-InteractiveClient
     $control = Required-Control $Match
     $current = $control.Current
     if ($current.AutomationId -cne $Match.id -or $current.ProcessId -ne $script:targetProcess.Id -or
@@ -708,6 +773,15 @@ function Click-VerifiedButton($Match) {
         $hit = [NativeAcceptanceWin]::WindowFromPoint($point)
         if ($hit -eq [IntPtr]::Zero -or [NativeAcceptanceWin]::GetAncestor($hit, 2) -ne $script:handle -or
             [NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+            $hitPid = [uint32]0
+            if ($hit -ne [IntPtr]::Zero) { [void][NativeAcceptanceWin]::GetWindowThreadProcessId($hit, [ref]$hitPid) }
+            $observation = @{ operation = 'button_hit_rejected'; target_id = $Match.id
+                point = @{ x = $x; y = $y }; hit_hwnd = $hit.ToInt64(); hit_pid = $hitPid
+                hit_class = [NativeAcceptanceWin]::WindowClass($hit)
+                main = $script:handle.ToInt64()
+                foreground = [NativeAcceptanceWin]::GetForegroundWindow().ToInt64()
+                geometry = (Native-Geometry); work_area = (Work-Area) }
+            $observation | ConvertTo-Json -Compress -Depth 6 | Add-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-picker-observations.jsonl')
             throw 'The native button is not in the actual foreground target window.'
         }
         # Confirm the live accessibility hit, permitting a text child of the button.
@@ -729,6 +803,8 @@ function Click-VerifiedButton($Match) {
             [NativeAcceptanceWin]::GetAncestor([NativeAcceptanceWin]::WindowFromPoint($actual), 2) -ne $script:handle) {
             throw 'The native pointer or target window changed before activation.'
         }
+        # A rejected hit never opened a picker and must not poison the next case.
+        if ($PickerAction) { $script:pendingPickers[$script:targetProcess.Id] = $PickerAction }
         [NativeAcceptanceWin]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
         [NativeAcceptanceWin]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
     } finally {
@@ -913,9 +989,8 @@ function Dispatch($Request) {
                     throw 'An earlier native picker is still present or pending; refusing to open another.'
                 }
                 Write-PickerObservation 'before_open' @(Native-PickerWindows)
-                $script:pendingPickers[$script:targetProcess.Id] = [string]$Request.match.id
                 if ($Request.match.id -in @('choose_folder', 'choose_save', 'save_diagnostics')) {
-                    Click-VerifiedButton $Request.match
+                    Click-VerifiedButton $Request.match ([string]$Request.match.id)
                 } else {
                     # Preserve the already demonstrated file-open path.
                     [void][NativeAcceptanceWin]::SetForegroundWindow($script:handle)
@@ -926,7 +1001,9 @@ function Dispatch($Request) {
                     if ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
                         throw 'The intended main window could not become the native picker owner.'
                     }
-                    Activate (Required-Control $Request.match)
+                    $control = Required-Control $Request.match
+                    $script:pendingPickers[$script:targetProcess.Id] = [string]$Request.match.id
+                    Activate $control
                 }
                 Write-PickerObservation 'after_open' @(Native-PickerWindows)
             } else {
@@ -1061,28 +1138,7 @@ function Dispatch($Request) {
         'dialog' { return (Dialog $Request) }
         'capture' { return (Capture ([string]$Request.path)) }
         'resize' {
-            Ensure-DisplaySize ([int]$Request.width) ([int]$Request.height)
-            [void][NativeAcceptanceWin]::ShowWindow($script:handle, 9)
-            $outer = [NativeAcceptanceWin+Rect]::new(); $client = [NativeAcceptanceWin+Rect]::new()
-            $origin = [NativeAcceptanceWin+Point]::new()
-            [void][NativeAcceptanceWin]::GetWindowRect($script:handle, [ref]$outer)
-            [void][NativeAcceptanceWin]::GetClientRect($script:handle, [ref]$client)
-            [void][NativeAcceptanceWin]::ClientToScreen($script:handle, [ref]$origin)
-            $screen = Display-Bounds
-            # Position the measured client origin at the real display origin.
-            # Invisible resize borders/titlebar may extend outside that origin.
-            $placed = [NativeAcceptanceWin]::SetWindowPos($script:handle, [IntPtr]::Zero,
-                $screen.Left - ($origin.X - $outer.Left), $screen.Top - ($origin.Y - $outer.Top),
-                [int]$Request.width + $outer.Right - $outer.Left - $client.Right,
-                [int]$Request.height + $outer.Bottom - $outer.Top - $client.Bottom, 0x0014)
-            if (-not $placed) { throw 'SetWindowPos rejected the requested native client geometry.' }
-            Start-Sleep -Milliseconds 300
-            [void][NativeAcceptanceWin]::GetClientRect($script:handle, [ref]$client)
-            if ($client.Right -ne [int]$Request.width -or $client.Bottom -ne [int]$Request.height) { throw 'Native client size differs from requested pixel dimensions.' }
-            $origin = [NativeAcceptanceWin+Point]::new()
-            [void][NativeAcceptanceWin]::ClientToScreen($script:handle, [ref]$origin)
-            $clientBounds = [Drawing.Rectangle]::new($origin.X, $origin.Y, $client.Right, $client.Bottom)
-            if (-not $screen.Contains($clientBounds)) { throw 'The actual display cannot contain the complete requested native client area.' }
+            Place-NativeClient ([int]$Request.width) ([int]$Request.height)
             return $true
         }
         'close' { return [NativeAcceptanceWin]::PostMessage($script:handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
@@ -1117,6 +1173,7 @@ try {
         if ($script:displayChanged) {
             $restored = [NativeAcceptanceDisplay]::Apply($script:originalDisplayMode, $false)
             if ($restored -ne 0) { throw "ChangeDisplaySettings restore returned $restored." }
+            Start-Sleep -Milliseconds 400
             $actual = [NativeAcceptanceDisplay]::Current()
             foreach ($field in @('PelsWidth', 'PelsHeight', 'BitsPerPel', 'DisplayFlags', 'DisplayFrequency')) {
                 if ($actual.$field -ne $script:originalDisplayMode.$field) { throw "The original display $field was not restored." }

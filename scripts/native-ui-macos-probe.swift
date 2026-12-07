@@ -3,8 +3,9 @@ import ApplicationServices
 import Darwin
 import Foundation
 
-// Probe only: no host messages, clipboard writes, input, display changes, or
-// permission requests. The caller can activate or quit the isolated test app.
+// No host messages, clipboard writes, input, or permission requests.
+// The caller can activate or quit the isolated test app. Only an explicitly
+// requested GitHub Actions capture may temporarily change its display mode.
 // Public API references:
 // https://developer.apple.com/documentation/applicationservices/axuielement_h
 // https://developer.apple.com/documentation/coregraphics/quartz-display-services
@@ -185,6 +186,107 @@ func displayMode(_ mode: CGDisplayMode) -> [String: Any] {
     ]
 }
 
+// Keep the real original mode in the helper until restoration. Never save a
+// mode permanently or change a user's display outside a GitHub Actions runner.
+var originalCaptureMode: (id: CGDirectDisplayID, mode: CGDisplayMode)?
+func requireCaptureRunner() throws {
+    let environment = ProcessInfo.processInfo.environment
+    guard environment["GITHUB_ACTIONS"] == "true", environment["RUNNER_OS"] == "macOS",
+          environment["ROAMSEND_NATIVE_CI_DISPLAY"] == "1" else {
+        throw ProbeError(message: "Temporary display configuration is restricted to opted-in macOS CI capture")
+    }
+}
+
+func applyCaptureMode(_ id: CGDirectDisplayID, _ mode: CGDisplayMode) throws {
+    var configuration: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&configuration) == .success, let configuration else {
+        throw ProbeError(message: "Cannot begin native display configuration")
+    }
+    let result = CGConfigureDisplayWithDisplayMode(configuration, id, mode, nil)
+    guard result == .success else {
+        CGCancelDisplayConfiguration(configuration)
+        throw ProbeError(message: "The native display rejected the advertised mode")
+    }
+    guard CGCompleteDisplayConfiguration(configuration, .forSession) == .success else {
+        throw ProbeError(message: "Cannot apply the native display mode for this session")
+    }
+}
+
+func restoreCaptureMode() throws -> [String: Any] {
+    try requireCaptureRunner()
+    guard let original = originalCaptureMode else { return ["restored": true, "changed": false] }
+    try applyCaptureMode(original.id, original.mode)
+    let deadline = Date().addingTimeInterval(3)
+    repeat {
+        if let actual = CGDisplayCopyDisplayMode(original.id),
+           actual.ioDisplayModeID == original.mode.ioDisplayModeID,
+           actual.width == original.mode.width, actual.height == original.mode.height,
+           actual.pixelWidth == original.mode.pixelWidth, actual.pixelHeight == original.mode.pixelHeight {
+            originalCaptureMode = nil
+            return ["restored": true, "changed": true, "actual_mode": displayMode(actual)]
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+    } while Date() < deadline
+    throw ProbeError(message: "The original native display mode was not restored")
+}
+
+func ensureCaptureDisplay(_ request: [String: Any]) throws -> [String: Any] {
+    try requireCaptureRunner()
+    guard originalCaptureMode == nil,
+          let width = request["width"] as? Int, let height = request["height"] as? Int,
+          (760...1440).contains(width), (560...1024).contains(height) else {
+        throw ProbeError(message: "Invalid or repeated native display capture request")
+    }
+    let id = CGMainDisplayID()
+    guard NSScreen.screens.count == 1, let screen = NSScreen.screens.first,
+          let original = CGDisplayCopyDisplayMode(id) else {
+        throw ProbeError(message: "Display preparation requires the single CI display")
+    }
+    // Account for actual menu bar/dock reservation and the native titlebar.
+    // This is only a mode-selection margin; client geometry still has to be
+    // measured exactly by AX/CG after launch and never receives a correction.
+    let frame = screen.visibleFrame
+    let minimumHeight = CGFloat(height) + 64
+    if frame.width >= CGFloat(width), frame.height >= minimumHeight {
+        return ["changed": false, "inventory": try displayInventory()]
+    }
+    let reservedWidth = screen.frame.width - frame.width
+    let reservedHeight = screen.frame.height - frame.height
+    let options = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary
+    let modes = CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode] ?? []
+    let candidates = modes.filter {
+        $0.isUsableForDesktopGUI() &&
+        CGFloat($0.width) >= CGFloat(width) + reservedWidth &&
+        CGFloat($0.height) >= minimumHeight + reservedHeight &&
+        // Preserve the actual backing scale of the runner.
+        $0.pixelWidth * original.width == original.pixelWidth * $0.width &&
+        $0.pixelHeight * original.height == original.pixelHeight * $0.height
+    }.sorted {
+        if $0.width * $0.height == $1.width * $1.height {
+            return $0.ioDisplayModeID < $1.ioDisplayModeID
+        }
+        return $0.width * $0.height < $1.width * $1.height
+    }
+    guard let selected = candidates.first else {
+        throw ProbeError(message: "No advertised native display mode fits the required capture")
+    }
+    originalCaptureMode = (id, original)
+    try applyCaptureMode(id, selected)
+    let deadline = Date().addingTimeInterval(3)
+    repeat {
+        if let actual = CGDisplayCopyDisplayMode(id),
+           actual.ioDisplayModeID == selected.ioDisplayModeID,
+           let current = NSScreen.screens.first,
+           current.visibleFrame.width >= CGFloat(width),
+           current.visibleFrame.height >= minimumHeight {
+            return ["changed": true, "original_mode": displayMode(original),
+                    "applied_mode": displayMode(actual), "inventory": try displayInventory()]
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+    } while Date() < deadline
+    throw ProbeError(message: "The real CI display did not reach the selected usable mode")
+}
+
 func displayInventory() throws -> [String: Any] {
     var count: UInt32 = 0
     guard CGGetActiveDisplayList(0, nil, &count) == .success else {
@@ -211,7 +313,7 @@ func displayInventory() throws -> [String: Any] {
             "backing_scale_factor": screen.backingScaleFactor,
         ]
     }
-    return ["displays": displays, "screens": screens, "display_modes_changed": false,
+    return ["displays": displays, "screens": screens, "display_modes_changed": originalCaptureMode != nil,
             "screen_coordinates": "NSScreen uses bottom-left; CGWindow and AX use top-left screen coordinates"]
 }
 
@@ -225,6 +327,8 @@ func processID(_ request: [String: Any]) throws -> pid_t {
 func dispatch(_ request: [String: Any]) throws -> Any {
     let operation = request["op"] as? String ?? ""
     if operation == "display_inventory" { return try displayInventory() }
+    if operation == "ensure_capture_display" { return try ensureCaptureDisplay(request) }
+    if operation == "restore_capture_display" { return try restoreCaptureMode() }
     let pid = try processID(request)
     if operation == "probe" { return windowInspection(pid) }
     if operation == "focus" || operation == "close" {
@@ -275,5 +379,13 @@ while let line = readLine() {
         FileHandle.standardError.write(Data((message + "\n").utf8))
         do { try emit(["ok": false, "error": message]) }
         catch { exit(2) }
+    }
+}
+
+if originalCaptureMode != nil {
+    do { _ = try restoreCaptureMode() }
+    catch {
+        FileHandle.standardError.write(Data(("Display restoration failed: " + error.localizedDescription + "\n").utf8))
+        exit(2)
     }
 }

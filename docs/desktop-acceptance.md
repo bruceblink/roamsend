@@ -288,6 +288,37 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
   不屏蔽光标、不缩放截图、不跳过 22 组门禁。此为待复验改动，不代表原生通过。
   Linux、macOS 后续切片仍未通过，不改变既有验收标准。
 
+### 2026-12-07 PR #7 三平台原生阻塞复核与环境修复
+
+- 候选 head：`092919d64fcdba7d00a0e5b6017f98c8808c0bb0`；CI 合并检出
+  `0a29418ad4024494193789707b5f079defcbbc67`，代码树均为
+  `a585a4c11b5290dfb7230c429b55874967210a08`。
+  [CI 47784105565](https://github.com/bruceblink/roamsend/actions/runs/47784105565) 整体失败。
+- 三平台 Rust 测试各 111 项通过；Windows 原生剪贴板回归通过，功能 4/12、截图 7/22；
+  Linux 功能 2/12、截图 22/22，尚需逐图复核；macOS 原生客户区尺寸不符。
+  Windows 接收目录按钮命中检查在鼠标操作前拒绝，后续诊断导出被旧 pending 标记阻塞。
+  窄窗口截图恢复设置时保存确认超时；Windows 原始报告中按钮中心纵坐标 726、屏幕高 768，
+  工作区遮挡为待验证假设，不是已证实根因。Linux 仍未完成文件选择及诊断导出，
+  不将后续窗口激活与退出失败归类为独立产品缺陷。
+- 原始 ZIP SHA-256 已核对 GitHub metadata：
+  [Windows 16045040831](https://github.com/bruceblink/roamsend/actions/runs/47784105565/artifacts/16045040831)
+  `e96d1fce3ebea2669a02ca09c43921deef42c0f378a85cee0ac9bb877e3af71d`；
+  [Linux 16045470591](https://github.com/bruceblink/roamsend/actions/runs/47784105565/artifacts/16045470591)
+  `69f7d047c2f90ac9c3b6304302111f80fa5ac190449ef4bcf9c0e18abcd73b22`；
+  [macOS 16044660007](https://github.com/bruceblink/roamsend/actions/runs/47784105565/artifacts/16044660007)
+  `22752addcd7bdb07f7500209e56ce1480d6772b9d0e649e067cc7a80d10481ff`。
+- 后续候选：Windows 以实际工作区和实测窗框尺寸安置完整客户区，不使用固定装饰尺寸；
+  命中拒绝时记录脱敏窗口身份，仅在实际点击前登记 pending，保存确认仍需真实状态和持久化一致。
+  macOS 仅在显式启用的 GitHub Actions 捕获步骤选择已枚举的同倍率显示模式，使用会话配置，
+  记录并验证恢复原显示模式；客户区仍须实测精确匹配，不重采样。
+  Linux 使用真实 GTK 键盘粘贴、路径回读、原剪贴板恢复；仅在确认模态窗口消失后恢复主窗口焦点，
+  窗口枚举错误不得视为已关闭，失败时取消经身份核验的原模态。
+- 隔离环境：Linux 驱动回归 22/22、Windows 响应回归 4/4、Python 编译、PowerShell 语法、
+  Rust 文件大小检查和 Git 差异检查通过。独立 GTK 实窗夹具因 glycin SVG 加载器在
+  bubblewrap 沙箱中退出而未通过，不关闭沙箱，不计为 RoamSend 原生验收。
+  macOS CoreGraphics 真实编译与显示配置、Windows 原生操作及 Linux 完整功能需新 head 的 CI。
+  不改变 12 项功能与 22 组比较门禁，不授权发布或提前合并。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。

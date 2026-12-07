@@ -120,7 +120,9 @@ jobs:
       - name: Capture macOS native UI
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'macOS'
         timeout-minutes: 5
-        run: python3 scripts/capture-ui-acceptance-macos.py "$RUNNER_TEMP/alter-sendmer-native"
+        env:
+          ROAMSEND_NATIVE_CI_DISPLAY: '1'
+        run: python3 scripts/capture-ui-acceptance-macos.py "$RUNNER_TEMP/alter-sendmer-native" --prepare-ci-display
       - name: Inspect macOS accessibility and display geometry
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'macOS'
         timeout-minutes: 4

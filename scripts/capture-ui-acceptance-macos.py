@@ -109,11 +109,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--prepare-ci-display", action="store_true",
+                        help="Temporarily select an advertised usable display mode on the isolated macOS CI runner")
     parser.add_argument("--locale", default="en")
     parser.add_argument("--theme", choices=("dark", "light", "system"), default="dark")
     args = parser.parse_args()
     if sys.platform != "darwin":
         parser.error("This script requires a real macOS desktop")
+    if args.prepare_ci_display and (os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_OS") != "macOS"):
+        parser.error("Display preparation is restricted to the isolated macOS GitHub Actions runner")
     repo = Path(__file__).resolve().parent.parent
     binary = (args.binary or repo / "target/debug/roamsend").resolve()
     output = args.output.resolve()
@@ -133,6 +137,7 @@ def main() -> int:
         "screenshots": [], "processes": [],
     }
     app, driver = None, None
+    display_preparation_attempted = False
     try:
         compilation = subprocess.run(
             ["swiftc", str(Path(__file__).with_name("native-macos-inspect.swift")), "-o", str(helper)],
@@ -142,6 +147,10 @@ def main() -> int:
         if compilation.returncode:
             raise RuntimeError("The macOS window inspection helper did not compile")
         driver = MacOSDriver(output)
+        report["original_display_inventory"] = driver.request({"op": "display_inventory"})
+        if args.prepare_ci_display:
+            display_preparation_attempted = True
+            report["display_preparation"] = driver.request({"op": "ensure_capture_display", "width": 1024, "height": 720})
         report["display_inventory"] = driver.request({"op": "display_inventory"})
         for width, height in ((1024, 720), (760, 560)):
             profile = output / f"profile-{width}x{height}"
@@ -190,6 +199,14 @@ def main() -> int:
                     app.kill()
                     app.wait(timeout=3)
         if driver is not None:
+            if display_preparation_attempted:
+                try:
+                    restored = driver.request({"op": "restore_capture_display"})
+                    report["display_restoration"] = restored
+                    if not restored.get("restored"):
+                        raise RuntimeError("Original display restoration is unconfirmed")
+                except Exception as error:
+                    report.update(status="failed", display_restoration_error=str(error))
             try:
                 driver.close()
             except Exception as error:

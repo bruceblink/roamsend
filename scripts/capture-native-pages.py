@@ -152,9 +152,13 @@ def main() -> int:
                                   asserted_state="settings_saved_after_change", assertions={"auto_copy_ticket": False, "persisted": True, "save_footer_visible": True})
                     # Restore the original reference values before the next static page.
                     driver.request({"pid": app.pid, "op": "toggle", "match": auto_copy, "value": True})
+                    wait_for("the restored native setting", lambda: (driver.request({"pid": app.pid, "op": "find", "match": auto_copy, "scroll": True}) or {}).get("checked") is True)
+                    wait_for("restored reference preferences before saving", lambda: preferences_match(profile, expected_preferences))
+                    # A separate visible save acknowledgement is still required.
                     driver.request({"pid": app.pid, "op": "activate", "match": save})
-                    wait_for("restored reference preferences", lambda: preferences_match(profile, expected_preferences))
-                    wait_for("restored saved acknowledgement", lambda: driver.request({"pid": app.pid, "op": "find", "match": saved, "scroll": True}))
+                    wait_for("restored saved acknowledgement and persisted values", lambda: (
+                        driver.request({"pid": app.pid, "op": "find", "match": saved, "scroll": True})
+                        and preferences_match(profile, expected_preferences)))
 
             # Error-state capture deliberately uses a harmless, invalid literal,
             # not a live transfer ticket. Execute after all idle captures.
