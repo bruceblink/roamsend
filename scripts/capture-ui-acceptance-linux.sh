@@ -91,6 +91,7 @@ unset WAYLAND_DISPLAY
 # No window manager or HTTP server is needed. All processes live in this private
 # display/session and the timeout process group. The helper also closes the app.
 timeout --signal=TERM --kill-after=5s 120s \
+    bash "$script_dir/run-native-linux-unprivileged.sh" \
     xvfb-run --auto-servernum --error-file="$output/xvfb.log" \
     --server-args='-screen 0 1440x1024x24 -nolisten tcp -dpi 96' \
     dbus-run-session -- python3 "$script_dir/capture-ui-acceptance-linux.py" \

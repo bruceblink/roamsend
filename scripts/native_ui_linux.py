@@ -589,6 +589,13 @@ class LinuxDriver:
             raise RuntimeError("Native chooser identity or foreground changed before click")
         run("xdotool", "mousemove", str(x), str(y), "click", "1")
 
+    @staticmethod
+    def chooser_path_matches(value: str, path: str, kind: str) -> bool:
+        # GtkFileChooserEntry can append one slash to an existing directory
+        # during completion. It is the same absolute fixture directory, not
+        # permission to accept a basename, a different path or another file.
+        return value == path or (kind == "directory" and value == path.rstrip("/") + "/")
+
     def dialog(self, pid: int, request: dict) -> dict:
         deadline = time.monotonic() + 12
         observed = None
@@ -600,6 +607,7 @@ class LinuxDriver:
             raise RuntimeError("A foreground native Linux file chooser did not appear on the private desktop")
         window, owner, title, _ = observed
         accepted = False
+        original_clipboard = None
 
         def current_dialog():
             current = self.active_dialog(pid)
@@ -633,31 +641,36 @@ class LinuxDriver:
             # in a different state from an actual user edit.
             original_owner = clipboard_owner()
             original = self.clipboard_read() if original_owner else b""
-            try:
-                self.clipboard_write(path)
-                current_dialog()
-                if run("xdotool", "getwindowfocus", check=False) != window:
-                    raise RuntimeError("The native GTK chooser does not own keyboard focus")
-                run("xdotool", "key", "--clearmodifiers", "ctrl+a", "ctrl+v")
-                deadline = time.monotonic() + 3
-                while time.monotonic() < deadline:
-                    confirmed = False
-                    for element in self.elements([current_dialog()]):
-                        try:
-                            if element.get_state_set().contains(Atspi.StateType.FOCUSED):
-                                iface = element.get_text_iface()
-                                if iface is not None and Atspi.Text.get_text(iface, 0, -1) == path:
-                                    confirmed = True
-                                    break
-                        except GLib.Error:
-                            continue
-                    if confirmed:
-                        break
-                    time.sleep(0.08)
-                else:
-                    raise RuntimeError("The foreground chooser did not read back the complete fixture path")
-            finally:
-                self.restore_clipboard(original_owner, original)
+            original_clipboard = (original_owner, original)
+            self.clipboard_write(path)
+            current_dialog()
+            if run("xdotool", "getwindowfocus", check=False) != window:
+                raise RuntimeError("The native GTK chooser does not own keyboard focus")
+            run("xdotool", "key", "--clearmodifiers", "ctrl+a", "ctrl+v")
+            deadline = time.monotonic() + 3
+            stable_reads = 0
+            while time.monotonic() < deadline:
+                confirmed = False
+                for element in self.elements([current_dialog()]):
+                    try:
+                        if element.get_state_set().contains(Atspi.StateType.FOCUSED):
+                            iface = element.get_text_iface()
+                            if iface is not None and self.chooser_path_matches(
+                                Atspi.Text.get_text(iface, 0, -1), path, request["kind"]
+                            ):
+                                confirmed = True
+                                break
+                    except GLib.Error:
+                        continue
+                stable_reads = stable_reads + 1 if confirmed else 0
+                if stable_reads >= 2:
+                    break
+                time.sleep(0.08)
+            else:
+                raise RuntimeError("The foreground chooser did not read back the complete stable fixture path")
+            # Keep the actual clipboard owner until selection or cancellation
+            # finishes, as in the successful isolated GTK fixture. Restore in
+            # finally so failed/cancelled operations cannot leak fixture data.
             self.stage("chooser/path_verified", chooser_window=window, chooser_pid=owner)
             # The GTK location entry handles Return to commit a typed path.
             # An accessibility button action can report true while leaving the
@@ -716,6 +729,9 @@ class LinuxDriver:
                     self.stage("chooser/cleanup", chooser_window=window, chooser_pid=owner, dismissal_verified=closed)
                 except Exception as cleanup_error:
                     self.stage("chooser/cleanup_error", chooser_window=window, chooser_pid=owner, error_type=type(cleanup_error).__name__)
+            if original_clipboard is not None:
+                self.restore_clipboard(*original_clipboard)
+                self.stage("chooser/clipboard_restored", chooser_window=window, chooser_pid=owner)
 
 
     def request(self, request: dict):

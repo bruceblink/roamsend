@@ -217,6 +217,14 @@ class ChooserRegression(unittest.TestCase):
     def setUp(self):
         self.driver = LinuxDriver.__new__(LinuxDriver)
 
+    def test_directory_completion_may_append_one_slash_only(self):
+        path = "/fixture/folder-测试"
+        self.assertTrue(self.driver.chooser_path_matches(path, path, "directory"))
+        self.assertTrue(self.driver.chooser_path_matches(path + "/", path, "directory"))
+        self.assertFalse(self.driver.chooser_path_matches(path + "/", path, "file"))
+        for incorrect in ("folder-测试", path + "//", path + "-other", path + "/../"):
+            self.assertFalse(self.driver.chooser_path_matches(incorrect, path, "directory"))
+
     def test_chooser_must_be_gone_and_main_foreground(self):
         with patch.object(self.driver, "window", return_value="10"), \
              patch("native_ui_linux.run") as run, \

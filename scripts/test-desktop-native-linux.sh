@@ -63,6 +63,7 @@ export RUST_BACKTRACE=1
 unset WAYLAND_DISPLAY ALTER_SENDMER_PROFILE_DIR ALTER_SENDMER_WINDOW_SIZE
 
 timeout --signal=TERM --kill-after=8s 840s \
+    bash "$script_dir/run-native-linux-unprivileged.sh" \
     xvfb-run --auto-servernum --error-file="$output/xvfb.log" \
     --server-args='-screen 0 1920x1280x24 -nolisten tcp -dpi 96' \
     dbus-run-session -- /usr/bin/python3 "$script_dir/$runner" \
