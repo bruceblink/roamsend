@@ -11,7 +11,7 @@ class WindowsDriver:
     evidence_metadata = {
         "accessibility": "Windows UI Automation; real native window and modal handles",
         "input": "set_text requires native focus and exact ValuePattern/TextPattern readback; attempt_text only dispatches a bounded real edit and delegates result verification to the case",
-        "clipboard": "Edit operations restore the original data object and verify UnicodeText content or absence; other formats are not independently compared",
+        "clipboard": "Edit operations freeze the original native data before mutation and verify UnicodeText content or absence and original native format presence; other format content is not independently compared",
         "empty_edit": "Read-only ValuePattern/TextPattern inspection; input Undo and clipboard-copy restoration are not exercised by this inspection",
     }
 
@@ -49,7 +49,10 @@ class WindowsDriver:
             raise RuntimeError("Windows accessibility driver exited; inspect windows-driver.log")
         response = json.loads(line.lstrip("\ufeff"))
         if not response["ok"]:
-            raise RuntimeError(response["error"])
+            location = response.get("location") or {}
+            suffix = (f" [operation={location.get('operation')}, line={location.get('line')}, "
+                      f"error_id={location.get('error_id')}]") if location else ""
+            raise RuntimeError(response["error"] + suffix)
         return response.get("value")
 
     def close(self) -> None:

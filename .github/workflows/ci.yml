@@ -70,6 +70,8 @@ jobs:
       - name: Native acceptance driver regressions
         if: runner.os == 'Linux'
         run: /usr/bin/python3 scripts/test-native-driver-regressions.py -v
+      - name: Windows acceptance response regressions
+        run: python3 scripts/test-windows-driver-regressions.py -v
       - name: Rust source size
         run: python3 scripts/check-rust-size.py
       - name: Format
@@ -101,6 +103,10 @@ jobs:
           path: target/debug/roamsend
           retention-days: 3
           if-no-files-found: error
+      - name: Windows native clipboard snapshot regression
+        if: always() && steps.build-native.outcome == 'success' && runner.os == 'Windows'
+        shell: powershell -NoLogo -NoProfile -Sta -File {0}
+        run: .\scripts\native-ui-windows-driver.ps1 -EvidenceDirectory $env:RUNNER_TEMP -ClipboardSelfTest
       - name: Capture Windows native UI
         if: always() && steps.build-native.outcome == 'success' && runner.os == 'Windows'
         timeout-minutes: 5

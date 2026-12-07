@@ -1,4 +1,4 @@
-param([Parameter(Mandatory = $true)][string]$EvidenceDirectory)
+param([Parameter(Mandatory = $true)][string]$EvidenceDirectory, [switch]$ClipboardSelfTest)
 
 # A local stdin/stdout driver for test-desktop-native.py. It operates the real
 # Windows accessibility tree and common file dialogs. No application bridge is used.
@@ -29,6 +29,8 @@ public static class NativeAcceptanceWin {
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
@@ -85,16 +87,118 @@ public static class NativeAcceptanceDisplay {
 [void][NativeAcceptanceWin]::SetThreadDpiAwarenessContext([IntPtr](-4))
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') { throw 'Windows native driver requires -Sta.' }
 if (-not [Environment]::UserInteractive) { throw 'Windows native driver requires an interactive desktop.' }
-$originalClipboard = [Windows.Forms.Clipboard]::GetDataObject()
 $script:handle = [IntPtr]::Zero
 $script:targetProcess = $null
 $script:mainWindows = @{}
+$script:pendingPickers = @{}
 $script:originalDisplayMode = [NativeAcceptanceDisplay]::Current()
 $script:displayChanged = $false
 $script:displayEvidence = [ordered]@{
     method = 'EnumDisplaySettings / ChangeDisplaySettings; temporary mode, no registry update'
     original = $script:originalDisplayMode; changes = @(); restored = $null
 }
+
+# GetDataObject may wrap a delayed-rendered OLE clipboard owner. Capture
+# the data while that owner is still current, before publishing a paste.
+# Never retain a live IDataObject as the restoration snapshot.
+function Read-ClipboardSnapshot {
+    $sequence = [NativeAcceptanceWin]::GetClipboardSequenceNumber()
+    $source = [Windows.Forms.Clipboard]::GetDataObject()
+    $hadUnicode = [Windows.Forms.Clipboard]::ContainsText([Windows.Forms.TextDataFormat]::UnicodeText)
+    $unicode = if ($hadUnicode) { [Windows.Forms.Clipboard]::GetText([Windows.Forms.TextDataFormat]::UnicodeText) } else { $null }
+    $frozen = $null
+    $formats = @()
+    if ($null -ne $source) {
+        $formats = @($source.GetFormats($false))
+        if ($formats.Count -gt 0) {
+            $frozen = [Windows.Forms.DataObject]::new()
+            foreach ($format in $formats) {
+                $data = $source.GetData([string]$format, $false)
+                # Keep all advertised native formats that can be detached.
+                # Fail before editing if a format cannot be safely copied.
+                if ($null -eq $data) { throw 'An original clipboard format could not be materialized.' }
+                if ($data -is [string] -or $data.GetType().IsValueType) { $copy = $data }
+                elseif ($data -is [byte[]] -or $data -is [string[]]) { $copy = $data.Clone() }
+                elseif ($data -is [IO.MemoryStream]) { $copy = [IO.MemoryStream]::new($data.ToArray()) }
+                elseif ($data -is [Drawing.Image]) { $copy = $data.Clone() }
+                elseif ($data -is [Collections.Specialized.StringCollection]) {
+                    $copy = [Collections.Specialized.StringCollection]::new()
+                    foreach ($item in $data) { [void]$copy.Add($item) }
+                } else { throw 'An original clipboard format cannot be safely detached.' }
+                $frozen.SetData([string]$format, $false, $copy)
+            }
+            if ($hadUnicode -and $formats -contains [Windows.Forms.DataFormats]::UnicodeText) {
+                # Save the immutable text read from the original clipboard,
+                # not a potentially lazy conversion on the source object.
+                $frozen.SetData([Windows.Forms.DataFormats]::UnicodeText, $false, [string]$unicode)
+            }
+        }
+    }
+    if ([NativeAcceptanceWin]::GetClipboardSequenceNumber() -ne $sequence) {
+        return $null
+    }
+    if ($hadUnicode -and $null -eq $frozen) { throw 'The original UnicodeText could not be captured.' }
+    return @{ data = $frozen; had_unicode = $hadUnicode; unicode = $unicode; formats = $formats }
+}
+
+function Save-Clipboard {
+    for ($attempt = 0; $attempt -lt 3; $attempt++) {
+        $snapshot = Read-ClipboardSnapshot
+        if ($null -ne $snapshot) { return $snapshot }
+        Start-Sleep -Milliseconds 40
+    }
+    throw 'The clipboard changed while the original data was being captured.'
+}
+
+function Restore-Clipboard($Snapshot) {
+    if ($null -eq $Snapshot.data) { [Windows.Forms.Clipboard]::Clear() }
+    else { [Windows.Forms.Clipboard]::SetDataObject($Snapshot.data, $true, 5, 50) }
+    $hasUnicode = [Windows.Forms.Clipboard]::ContainsText([Windows.Forms.TextDataFormat]::UnicodeText)
+    if ($hasUnicode -ne $Snapshot.had_unicode) { throw 'The previous clipboard UnicodeText presence was not restored.' }
+    if ($Snapshot.had_unicode -and [Windows.Forms.Clipboard]::GetText([Windows.Forms.TextDataFormat]::UnicodeText) -cne $Snapshot.unicode) {
+        throw 'The previous clipboard UnicodeText content was not restored.'
+    }
+    if ($Snapshot.formats.Count) {
+        $actual = [Windows.Forms.Clipboard]::GetDataObject()
+        foreach ($format in $Snapshot.formats) {
+            if ($null -eq $actual -or -not $actual.GetDataPresent([string]$format, $false)) {
+                throw 'An original native clipboard format was not restored.'
+            }
+        }
+    }
+}
+
+function Test-ClipboardSnapshot {
+    $saved = Save-Clipboard
+    try {
+        $before = 'native-clipboard-sentinel-' + [char]::ConvertFromUtf32(0x1F680)
+        $fixture = [Windows.Forms.DataObject]::new()
+        $fixture.SetData([Windows.Forms.DataFormats]::UnicodeText, $false, $before)
+        $fixture.SetData([Windows.Forms.DataFormats]::Rtf, $false, '{\rtf1 native-clipboard-sentinel}')
+        [Windows.Forms.Clipboard]::SetDataObject($fixture, $true)
+        $snapshot = Save-Clipboard
+        [Windows.Forms.Clipboard]::SetText('temporary paste')
+        Restore-Clipboard $snapshot
+        $actual = [Windows.Forms.Clipboard]::GetDataObject()
+        if ($actual.GetData([Windows.Forms.DataFormats]::Rtf, $false) -cne '{\rtf1 native-clipboard-sentinel}') {
+            throw 'The original RTF fixture was not restored.'
+        }
+        [Windows.Forms.Clipboard]::Clear()
+        $empty = Save-Clipboard
+        [Windows.Forms.Clipboard]::SetText('temporary paste')
+        Restore-Clipboard $empty
+        if ([Windows.Forms.Clipboard]::ContainsText()) { throw 'The empty clipboard fixture was not restored.' }
+        [Console]::WriteLine('Windows native clipboard snapshot: UnicodeText, RTF and absence verified.')
+    } finally {
+        Restore-Clipboard $saved
+    }
+}
+
+if ($ClipboardSelfTest) {
+    Test-ClipboardSnapshot
+    exit 0
+}
+$originalClipboard = Save-Clipboard
 
 function Installed-FontEvidence {
     $collection = [Drawing.Text.InstalledFontCollection]::new()
@@ -181,10 +285,13 @@ function Elements($Root) {
 }
 
 function Matches($Element, $Match) {
+    if ($null -eq $Element -or $null -eq $Match) { return $false }
     $current = $Element.Current
+    if ($null -eq $current.ControlType) { return $false }
     if ($Match.role -and $current.ControlType.ProgrammaticName -ne ('ControlType.' + $Match.role)) { return $false }
-    if ($Match.name -and $current.Name -ne $Match.name) { return $false }
-    if ($Match.contains -and -not $current.Name.Contains([string]$Match.contains)) { return $false }
+    $name = [string]$current.Name
+    if ($Match.name -and $name -ne $Match.name) { return $false }
+    if ($Match.contains -and -not $name.Contains([string]$Match.contains)) { return $false }
     if ($Match.control) {
         $pattern = $null
         $supported = switch ($Match.control) {
@@ -202,12 +309,24 @@ function Find-Visible($Match, $Within = $null) {
     $matches = @()
     foreach ($root in $roots) {
         foreach ($element in (Elements $root)) {
-            if (($Match.include_offscreen -or -not $element.Current.IsOffscreen) -and (Matches $element $Match)) { $matches += $element }
+            if ($null -eq $element) { continue }
+            try {
+                if (($Match.include_offscreen -or -not $element.Current.IsOffscreen) -and (Matches $element $Match)) { $matches += $element }
+            } catch [Windows.Automation.ElementNotAvailableException] {
+                # Retry only a subsequent read; never replay a UI mutation.
+            }
         }
     }
     if ($Match.id) {
-        $identified = @($matches | Where-Object { $_.Current.AutomationId -eq $Match.id })
-        if ($identified.Count) { $matches = $identified }
+        $identified = @()
+        $available = @()
+        foreach ($element in $matches) {
+            try {
+                if ($element.Current.AutomationId -eq $Match.id) { $identified += $element }
+                $available += $element
+            } catch [Windows.Automation.ElementNotAvailableException] {}
+        }
+        $matches = if ($identified.Count) { @($identified) } else { @($available) }
     }
     if ($matches.Count) {
         $index = if ($null -ne $Match.occurrence) { [int]$Match.occurrence } else { 0 }
@@ -404,9 +523,7 @@ function Focused-Edit($Identity) {
 }
 
 function Edit-Text($Control, [string]$Value, [bool]$VerifyAccepted) {
-    $clipboardBefore = [Windows.Forms.Clipboard]::GetDataObject()
-    $hadUnicodeText = [Windows.Forms.Clipboard]::ContainsText([Windows.Forms.TextDataFormat]::UnicodeText)
-    $unicodeTextBefore = if ($hadUnicodeText) { [Windows.Forms.Clipboard]::GetText([Windows.Forms.TextDataFormat]::UnicodeText) } else { $null }
+    $clipboardBefore = Save-Clipboard
     try {
         $identity = Edit-Identity $Control
         [void][NativeAcceptanceWin]::SetForegroundWindow($identity.owner)
@@ -448,18 +565,12 @@ function Edit-Text($Control, [string]$Value, [bool]$VerifyAccepted) {
             if (-not $confirmed) { throw 'The complete native input value did not match the requested accepted edit.' }
         }
     } finally {
-        if ($null -eq $clipboardBefore) { [Windows.Forms.Clipboard]::Clear() }
-        else { [Windows.Forms.Clipboard]::SetDataObject($clipboardBefore, $true) }
-        $hasUnicodeText = [Windows.Forms.Clipboard]::ContainsText([Windows.Forms.TextDataFormat]::UnicodeText)
-        if ($hasUnicodeText -ne $hadUnicodeText) { throw 'The previous clipboard UnicodeText presence was not restored.' }
-        if ($hadUnicodeText -and [Windows.Forms.Clipboard]::GetText([Windows.Forms.TextDataFormat]::UnicodeText) -cne $unicodeTextBefore) {
-            throw 'The previous clipboard UnicodeText content was not restored.'
-        }
+        Restore-Clipboard $clipboardBefore
     }
     $mechanism = if ($Value.Length) { 'Native Ctrl+A / clipboard paste' } else { 'Native Ctrl+A / BackSpace' }
     $result = @{
         dispatched = $true; focus_confirmed = $true; clipboard_restored = $true
-        clipboard_restore_verified = 'UnicodeText content or its absence'
+        clipboard_restore_verified = 'UnicodeText content or its absence, original native format presence'
         other_clipboard_formats_verified = $false; input_mechanism = $mechanism
     }
     if ($VerifyAccepted) {
@@ -477,65 +588,136 @@ function Set-Text($Control, [string]$Value) {
     return (Edit-Text $Control $Value $true)
 }
 
-function Dialog($Request) {
-    $dialog = $null
-    $deadline = [DateTime]::UtcNow.AddSeconds(12)
-    while ([DateTime]::UtcNow -lt $deadline) {
-        foreach ($root in (Roots)) {
-            # Owned common dialogs can be UIA descendants of the application
-            # window, rather than direct children of the desktop root.
-            $windowCondition = [Windows.Automation.PropertyCondition]::new(
-                [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Window)
-            $candidates = @($root) + @($root.FindAll([Windows.Automation.TreeScope]::Descendants, $windowCondition))
-            foreach ($candidate in $candidates) {
+function Native-PickerWindows {
+    $handles = [Collections.Generic.HashSet[IntPtr]]::new()
+    foreach ($root in (Roots)) {
+        if ($null -eq $root) { continue }
+        $condition = [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Window)
+        $candidates = @($root) + @($root.FindAll([Windows.Automation.TreeScope]::Descendants, $condition))
+        foreach ($candidate in $candidates) {
+            if ($null -eq $candidate) { continue }
+            try {
                 $current = $candidate.Current
                 $handle = [IntPtr]$current.NativeWindowHandle
+                if ($current.ControlType -ne [Windows.Automation.ControlType]::Window -or
+                    $handle -eq [IntPtr]::Zero -or $handle -eq $script:handle -or
+                    -not [NativeAcceptanceWin]::IsWindow($handle) -or
+                    -not [NativeAcceptanceWin]::IsWindowVisible($handle) -or $current.IsOffscreen) { continue }
                 $ownerPid = [uint32]0
                 [void][NativeAcceptanceWin]::GetWindowThreadProcessId($handle, [ref]$ownerPid)
-                if ($current.ControlType -eq [Windows.Automation.ControlType]::Window -and
-                    $handle -ne [IntPtr]::Zero -and $handle -ne $script:handle -and
-                    [NativeAcceptanceWin]::IsWindow($handle) -and $ownerPid -eq $script:targetProcess.Id -and
-                    $current.ProcessId -eq $script:targetProcess.Id -and -not $current.IsOffscreen) {
-                    $dialog = $candidate; break
+                if ($ownerPid -eq $script:targetProcess.Id -and $current.ProcessId -eq $script:targetProcess.Id) {
+                    [void]$handles.Add($handle)
                 }
+            } catch [Windows.Automation.ElementNotAvailableException] {}
+        }
+    }
+    return @($handles)
+}
+
+function Live-Picker([IntPtr]$Handle) {
+    $ownerPid = [uint32]0
+    [void][NativeAcceptanceWin]::GetWindowThreadProcessId($Handle, [ref]$ownerPid)
+    if (-not [NativeAcceptanceWin]::IsWindow($Handle) -or
+        -not [NativeAcceptanceWin]::IsWindowVisible($Handle) -or
+        $ownerPid -ne $script:targetProcess.Id -or
+        [NativeAcceptanceWin]::GetAncestor($Handle, 3) -ne $script:handle -or
+        [NativeAcceptanceWin]::GetForegroundWindow() -ne $Handle) {
+        throw 'The native picker is not the live foreground modal owned by the intended main window.'
+    }
+    return [Windows.Automation.AutomationElement]::FromHandle($Handle)
+}
+
+function Wait-PickerClosed([IntPtr]$Handle, [double]$Seconds) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if ((-not [NativeAcceptanceWin]::IsWindow($Handle) -or
+             -not [NativeAcceptanceWin]::IsWindowVisible($Handle)) -and
+            [NativeAcceptanceWin]::GetForegroundWindow() -eq $script:handle) { return $true }
+        Start-Sleep -Milliseconds 80
+    }
+    return $false
+}
+
+function Dialog($Request) {
+    $pidKey = $script:targetProcess.Id
+    if (-not $script:pendingPickers.ContainsKey($pidKey)) {
+        throw 'No verified picker-opening action precedes this request.'
+    }
+    $action = $script:pendingPickers[$pidKey]
+    $expectedKind = if ($action -in @('choose_folder', 'choose_save', 'save_diagnostics')) { 'directory' } else { 'file' }
+    $dialogHandle = [IntPtr]::Zero
+    $accepted = $false
+    try {
+        if ($Request.kind -ne $expectedKind) { throw 'The picker request does not match its opening action.' }
+        $deadline = [DateTime]::UtcNow.AddSeconds(12)
+        while ([DateTime]::UtcNow -lt $deadline) {
+            $handles = @(Native-PickerWindows)
+            if ($handles.Count -gt 1) { throw 'Multiple live native picker candidates; refusing an ambiguous modal.' }
+            if ($handles.Count -eq 1) {
+                $dialogHandle = [IntPtr]$handles[0]
+                break
             }
-            if ($null -ne $dialog) { break }
-        }
-        if ($null -ne $dialog) { break }
-        Start-Sleep -Milliseconds 100
-    }
-    if ($null -eq $dialog) { throw 'A real Windows file picker did not appear.' }
-    [void][NativeAcceptanceWin]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
-    $path = [IO.Path]::GetFullPath([string]$Request.path)
-    if ($Request.kind -eq 'directory') {
-        [Windows.Forms.SendKeys]::SendWait('%d')
-        Start-Sleep -Milliseconds 100
-        $address = [Windows.Automation.AutomationElement]::FocusedElement
-        if ($address.Current.ControlType -ne [Windows.Automation.ControlType]::Edit) { throw 'The native folder picker address field did not accept focus.' }
-        $null = Set-Text $address $path
-        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-        Start-Sleep -Milliseconds 300
-    } else {
-        $entry = Find-Visible ([pscustomobject]@{ id = '1001'; name = 'File name:'; role = 'Edit' }) $dialog
-        if ($null -eq $entry) {
-            [Windows.Forms.SendKeys]::SendWait('%n')
             Start-Sleep -Milliseconds 100
-            $entry = [Windows.Automation.AutomationElement]::FocusedElement
-            if ($entry.Current.ControlType -ne [Windows.Automation.ControlType]::Edit) { throw 'The native file picker filename field is unavailable.' }
         }
-        $null = Set-Text $entry $path
+        if ($dialogHandle -eq [IntPtr]::Zero) { throw 'A real Windows file picker did not appear.' }
+        $dialog = Live-Picker $dialogHandle
+        $title = $dialog.Current.Name
+        $path = [IO.Path]::GetFullPath([string]$Request.path)
+        if ($Request.kind -eq 'directory') {
+            [Windows.Forms.SendKeys]::SendWait('%d')
+            Start-Sleep -Milliseconds 100
+            $address = [Windows.Automation.AutomationElement]::FocusedElement
+            if ($null -eq $address -or $address.Current.ControlType -ne [Windows.Automation.ControlType]::Edit -or
+                (Edit-Identity $address).owner -ne $dialogHandle) { throw 'The native folder picker address field did not accept focus.' }
+            $null = Set-Text $address $path
+            $null = Live-Picker $dialogHandle
+            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            Start-Sleep -Milliseconds 300
+        } else {
+            $entry = Find-Visible ([pscustomobject]@{ id = '1001'; name = 'File name:'; role = 'Edit' }) $dialog
+            if ($null -eq $entry) {
+                [Windows.Forms.SendKeys]::SendWait('%n')
+                Start-Sleep -Milliseconds 100
+                $entry = [Windows.Automation.AutomationElement]::FocusedElement
+            }
+            if ($null -eq $entry -or $entry.Current.ControlType -ne [Windows.Automation.ControlType]::Edit -or
+                (Edit-Identity $entry).owner -ne $dialogHandle) { throw 'The native file picker filename field is unavailable.' }
+            $null = Set-Text $entry $path
+        }
+        # Reacquire the modal after navigation; its UIA tree may have changed.
+        $dialog = Live-Picker $dialogHandle
+        $accept = $null
+        if (-not $Request.accept) { throw 'The native picker request has no expected acceptance label.' }
+        $accept = Find-Visible ([pscustomobject]@{ id = '1'; name = [string]$Request.accept; role = 'Button' }) $dialog
+        if ($null -ne $accept -and $accept.Current.AutomationId -ne '1') {
+            throw 'The expected native picker label does not identify its IDOK button.'
+        }
+        if ($null -eq $accept -or -not $accept.Current.IsEnabled -or $accept.Current.IsOffscreen -or
+            $accept.Current.ProcessId -ne $pidKey) { throw 'The native file picker acceptance button is unavailable or disabled.' }
+        $null = Live-Picker $dialogHandle
+        $pattern = $null
+        if (-not $accept.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+            throw 'The verified native picker acceptance button has no InvokePattern.'
+        }
+        $pattern.Invoke()
+        if (-not (Wait-PickerClosed $dialogHandle 3)) { throw 'The native file picker did not close and return to its main window.' }
+        $accepted = $true
+        return @{ title = $title; kind = $Request.kind; mechanism = 'Windows common item dialog / UI Automation / verified dismissal'; native_window_handle = $dialogHandle.ToInt64(); process_id = $pidKey; discovery = 'New PID-validated, foreground, main-window-owned modal'; dismissal_verified = $true }
+    } finally {
+        [void]$script:pendingPickers.Remove($pidKey)
+        if (-not $accepted -and $dialogHandle -ne [IntPtr]::Zero -and [NativeAcceptanceWin]::IsWindowVisible($dialogHandle)) {
+            # Cancel only the same identified foreground modal. Never leave a
+            # failed receive chooser available to the next diagnostic case.
+            try {
+                $null = Live-Picker $dialogHandle
+                [Windows.Forms.SendKeys]::SendWait('{ESC}')
+                if (-not (Wait-PickerClosed $dialogHandle 2)) { throw 'Modal dismissal was not confirmed.' }
+            } catch {
+                [Console]::Error.WriteLine('Native picker cleanup unconfirmed; later picker actions must reject the remaining modal.')
+            }
+        }
     }
-    $accept = $null
-    foreach ($name in @([string]$Request.accept, 'Open', 'Select Folder', 'Select folder')) {
-        if (-not $name) { continue }
-        $accept = Find-Visible ([pscustomobject]@{ name = $name; role = 'Button' }) $dialog
-        if ($null -ne $accept) { break }
-    }
-    if ($null -eq $accept) { throw 'The native file picker acceptance button is unavailable.' }
-    $title = $dialog.Current.Name
-    $dialogHandle = $dialog.Current.NativeWindowHandle
-    Activate $accept
-    return @{ title = $title; kind = $Request.kind; mechanism = 'Windows common item dialog / UI Automation'; native_window_handle = $dialogHandle; process_id = $script:targetProcess.Id; discovery = 'PID-validated root or descendant Window, distinct from cached main HWND' }
 }
 
 function Capture([string]$Path) {
@@ -597,7 +779,49 @@ function Dispatch($Request) {
             return $items
         }
         'find' { $control = Find-Control $Request.match ([bool]$Request.scroll); if ($null -eq $control) { return $null }; return (Summary $control) }
-        'activate' { Activate (Required-Control $Request.match); return $true }
+        'activate' {
+            $pickerAction = $Request.match.id -in @('choose_send', 'choose_folder', 'choose_save', 'import_ticket', 'save_diagnostics')
+            if ($pickerAction) {
+                if ($script:pendingPickers.ContainsKey($script:targetProcess.Id) -or @(Native-PickerWindows).Count -ne 0) {
+                    throw 'An earlier native picker is still present or pending; refusing to open another.'
+                }
+                [void][NativeAcceptanceWin]::SetForegroundWindow($script:handle)
+                $deadline = [DateTime]::UtcNow.AddSeconds(2)
+                while ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle -and [DateTime]::UtcNow -lt $deadline) {
+                    Start-Sleep -Milliseconds 40
+                }
+                if ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+                    throw 'The intended main window could not become the native picker owner.'
+                }
+            }
+            Activate (Required-Control $Request.match)
+            if ($pickerAction) { $script:pendingPickers[$script:targetProcess.Id] = [string]$Request.match.id }
+            return $true
+        }
+        'focus' {
+            $control = Required-Control $Request.match $false
+            if ($control.Current.ProcessId -ne $script:targetProcess.Id -or
+                $control.Current.AutomationId -cne $Request.match.id -or
+                $control.Current.IsOffscreen -or -not $control.Current.IsEnabled) {
+                throw 'The requested visible native focus target is unavailable.'
+            }
+            [void][NativeAcceptanceWin]::SetForegroundWindow($script:handle)
+            if ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+                throw 'The requested native focus target is not in the foreground window.'
+            }
+            $control.SetFocus()
+            $deadline = [DateTime]::UtcNow.AddSeconds(2)
+            while ([DateTime]::UtcNow -lt $deadline) {
+                $live = Find-Control $Request.match $false
+                if ($null -ne $live -and $live.Current.AutomationId -ceq $Request.match.id -and
+                    $live.Current.ProcessId -eq $script:targetProcess.Id -and
+                    $live.Current.HasKeyboardFocus -and [NativeAcceptanceWin]::GetForegroundWindow() -eq $script:handle) {
+                    return (Summary $live)
+                }
+                Start-Sleep -Milliseconds 40
+            }
+            throw 'The requested native control did not obtain keyboard focus.'
+        }
         'value' { return (Read-Value (Required-Control $Request.match)) }
         'inspect_empty_edit' {
             if ($Request.match.id -ne 'receive-ticket' -or -not $Request.disabled_match) { throw 'The empty-input inspection is restricted to receive-ticket and its receive action.' }
@@ -691,15 +915,18 @@ try {
             $value = Dispatch $request
             $response = @{ ok = $true; value = $value }
         } catch {
-            $response = @{ ok = $false; error = $_.Exception.Message }
+            # Preserve a source location without logging request payloads.
+            $response = @{ ok = $false; error = $_.Exception.Message; location = @{
+                operation = [string]$request.op; line = $_.InvocationInfo.ScriptLineNumber
+                error_id = $_.FullyQualifiedErrorId
+            } }
         }
         [Console]::WriteLine(($response | ConvertTo-Json -Depth 12 -Compress))
     }
 } finally {
     $cleanupErrors = @()
     try {
-        if ($null -eq $originalClipboard) { [Windows.Forms.Clipboard]::Clear() }
-        else { [Windows.Forms.Clipboard]::SetDataObject($originalClipboard, $true) }
+        Restore-Clipboard $originalClipboard
     } catch { $cleanupErrors += "Clipboard restoration: $($_.Exception.Message)" }
     try {
         if ($script:displayChanged) {
