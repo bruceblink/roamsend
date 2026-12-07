@@ -423,6 +423,35 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
 - 本轮隔离环境 Linux 驱动 25/25、便携 Windows/设置回归 5/5、Python 编译、Rust 源码大小
   及 Git 差异检查通过；保留全部 12 项功能及 22 组比较门禁。
 
+### 2026-12-07 主线核心验收与原生选择修订
+
+- [CI 47816729138](https://github.com/bruceblink/roamsend/actions/runs/47816729138)，
+  head `26d2adb935cbd186baea2bb72fff570aec28e1f8`，合并检出
+  `94112bb28dab03f700088c7e96b525bcf9e1475a`。macOS job 通过；Windows/Linux
+  均完成 22/22 原型比较，仍需逐图审阅。原生功能各 4/12 通过。
+- Windows 设置失败工件中的 `download_limit_mb` 实际为 32，预期为 8；可访问性树
+  记录 8 MiB ListItem selected=false、32 MiB selected=true，列表仍然存在。
+  其他已保存偏好符合期望。新候选仅对该选择器使用精确、唯一、同 PID、真实客户区
+  命中验证的物理点击，并等待选项退出可见树；最终磁盘值和重启验证仍由原用例执行。
+- Linux 发送源与诊断选择器在稳定路径回读前失败，原始日志确认两次失败清理均关闭模态
+  且恢复剪贴板；无法由旧日志确定是 SHOWING 标志、文本接口还是输入问题。
+  新候选在 FOCUSED、可编辑及准确路径回读的前提下，用实际客户区内有效几何作为
+  SHOWING 的独立可见性证据；多个可用候选仍拒绝。增加仅含状态与字节长度的诊断，
+  不记录路径、票据或剪贴板值。保留 300 ms 稳定和原 3 秒期限、提交前复核、
+  真实关闭及最终文件系统断言。此为待 CI 验证的候选修复，不宣称根因已证明。
+- 三个原始 ZIP 摘要已核对 GitHub metadata：
+  [Windows 16057998529](https://github.com/bruceblink/roamsend/actions/runs/47816729138/artifacts/16057998529)
+  `7b2e2ce3cd85c509240c2ac0d0f798d871fcaf8d5d17003d53f93dc12dfc43dd`；
+  [Linux 16059550944](https://github.com/bruceblink/roamsend/actions/runs/47816729138/artifacts/16059550944)
+  `f6070930e52acef1c519920257710bb858d9f3d4d0ca1d5dba5b2dabf91af4ac`；
+  [macOS 16059431959](https://github.com/bruceblink/roamsend/actions/runs/47816729138/artifacts/16059431959)
+  `636b2bcf665e11c6e714e9d4ac2bd099401ac00c8400fa4344ec84a2f396fa9e`。
+- sendmer 主线 `e8d8cdce50c9424f3900f6b7d6e7332947d7eef3` 的
+  [合并后 CI 47815736576](https://github.com/bruceblink/sendmer/actions/runs/47815736576)
+  20/20 通过。最新正式发行仍为 0.13.0；本候选不改变锁定依赖。
+- 隔离环境 Linux 驱动 26/26、便携 Windows/设置回归 5/5、Python 编译、
+  PowerShell 语法与 Git 差异检查通过；保留全部原生功能、原型和安全门禁。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。

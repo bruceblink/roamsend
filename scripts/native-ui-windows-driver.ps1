@@ -666,13 +666,35 @@ function Write-PickerObservation([string]$Stage, $Handles) {
     $record | ConvertTo-Json -Compress -Depth 5 | Add-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-picker-observations.jsonl')
 }
 
-function Click-VerifiedButton($Match, [string]$PickerAction = '') {
+function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOption = $false) {
+    $expectedRole = if ($PopupOption) { [Windows.Automation.ControlType]::ListItem } else { [Windows.Automation.ControlType]::Button }
+    if ($PopupOption -and (-not $Match.name -or $PickerAction)) { throw 'Invalid native popup option request.' }
+    function Matches-ClickTarget($Current) {
+        if ($PopupOption) { return $Current.ControlType -eq $expectedRole -and $Current.Name -ceq $Match.name }
+        return $Current.ControlType -eq $expectedRole -and $Current.AutomationId -ceq $Match.id
+    }
+    function Resolve-ClickTarget {
+        if (-not $PopupOption) { return (Required-Control $Match $false) }
+        $found = @()
+        foreach ($root in (Roots)) {
+            if ($null -eq $root) { continue }
+            foreach ($element in (Elements $root)) {
+                if ($null -eq $element) { continue }
+                try {
+                    $c = $element.Current
+                    if ((Matches-ClickTarget $c) -and $c.ProcessId -eq $script:targetProcess.Id -and
+                        $c.IsEnabled -and -not $c.IsOffscreen) { $found += $element }
+                } catch [Windows.Automation.ElementNotAvailableException] {}
+            }
+        }
+        if ($found.Count -ne 1) { throw 'The exact visible native popup item is missing or ambiguous.' }
+        return $found[0]
+    }
     # A client inside the monitor can still overlap the taskbar.
-    Ensure-InteractiveClient
-    $control = Required-Control $Match
+    if (-not $PopupOption) { Ensure-InteractiveClient; $null = Required-Control $Match }
+    $control = Resolve-ClickTarget
     $current = $control.Current
-    if ($current.AutomationId -cne $Match.id -or $current.ProcessId -ne $script:targetProcess.Id -or
-        $current.ControlType -ne [Windows.Automation.ControlType]::Button -or
+    if (-not (Matches-ClickTarget $current) -or $current.ProcessId -ne $script:targetProcess.Id -or
         $current.IsOffscreen -or -not $current.IsEnabled) {
         throw 'The exact visible native button is unavailable.'
     }
@@ -681,13 +703,12 @@ function Click-VerifiedButton($Match, [string]$PickerAction = '') {
     while ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle -and [DateTime]::UtcNow -lt $deadline) {
         Start-Sleep -Milliseconds 40
     }
-    $control = Required-Control $Match $false
+    $control = Resolve-ClickTarget
     $current = $control.Current
     $bounds = $current.BoundingRectangle
     $client = [NativeAcceptanceWin+Rect]::new()
     $origin = [NativeAcceptanceWin+Point]::new()
-    if ($current.AutomationId -cne $Match.id -or $current.ProcessId -ne $script:targetProcess.Id -or
-        $current.ControlType -ne [Windows.Automation.ControlType]::Button -or
+    if (-not (Matches-ClickTarget $current) -or $current.ProcessId -ne $script:targetProcess.Id -or
         $current.IsOffscreen -or -not $current.IsEnabled -or $bounds.IsEmpty -or
         $bounds.Width -le 0 -or $bounds.Height -le 0 -or
         -not [NativeAcceptanceWin]::GetClientRect($script:handle, [ref]$client) -or
@@ -728,8 +749,7 @@ function Click-VerifiedButton($Match, [string]$PickerAction = '') {
         $confirmed = $false
         for ($depth = 0; $depth -lt 16 -and $null -ne $node; $depth++) {
             if ($node.Current.ProcessId -ne $script:targetProcess.Id) { break }
-            if ($node.Current.AutomationId -ceq $Match.id -and
-                $node.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+            if ((Matches-ClickTarget $node.Current) -and
                 $node.Current.IsEnabled -and -not $node.Current.IsOffscreen) { $confirmed = $true; break }
             $node = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
         }
@@ -1075,6 +1095,19 @@ function Dispatch($Request) {
                 Start-Sleep -Milliseconds 50
             }
             if ($null -eq $option) { throw "The native popup did not expose the requested visible option: $($Request.value)" }
+            if ($Request.match.id -eq 'set_chunk') {
+                $item = [pscustomobject]@{name = [string]$Request.value; role = 'ListItem'}
+                Click-VerifiedButton $item '' $true
+                $deadline = [DateTime]::UtcNow.AddSeconds(3)
+                do {
+                    # Do not allow another mutation while this popup remains
+                    # open. All actual persisted values are checked by the case.
+                    $live = Find-Visible $item
+                    if ($null -eq $live) { return $true }
+                    Start-Sleep -Milliseconds 40
+                } while ([DateTime]::UtcNow -lt $deadline)
+                throw 'The native chunk option did not dismiss its popup after the verified click.'
+            }
             Activate $option; return $true
         }
         'toggle' {
