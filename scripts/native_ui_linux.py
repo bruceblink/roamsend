@@ -705,6 +705,22 @@ class LinuxDriver:
                 if accept is None:
                     time.sleep(0.08)
             if accept is None:
+                buttons = []
+                expected_labels = (request.get("accept", ""), "Open", "Select", "Select Folder", "Choose", "Save", "Cancel")
+                for element in self.elements([current_dialog()]):
+                    try:
+                        state = self.summary(element)
+                        if state["role"] == "Button":
+                            buttons.append({
+                                "name": state["name"] if state["name"] in expected_labels else "[unrecognized button]",
+                                "enabled": state["enabled"], "raw_enabled": state["raw_enabled"],
+                                "action_count": state["action_count"], "offscreen": state["offscreen"],
+                            })
+                        if len(buttons) >= 30:
+                            break
+                    except GLib.Error:
+                        continue
+                self.stage("chooser/acceptance_unavailable", chooser_window=window, chooser_pid=owner, buttons=buttons)
                 raise RuntimeError("The foreground native file chooser acceptance button is unavailable or disabled")
             self.click_chooser_button(pid, (window, owner, title), accept)
             if not self.wait_chooser_closed(pid, window, owner, max(0.01, deadline - time.monotonic())):

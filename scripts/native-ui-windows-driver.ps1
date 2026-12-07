@@ -56,7 +56,6 @@ public static class NativeAcceptanceWin {
         if (!EnumWindows(callback, IntPtr.Zero)) throw new InvalidOperationException("Native window enumeration failed.");
         return result.ToArray();
     }
-    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
@@ -124,75 +123,7 @@ $script:displayEvidence = [ordered]@{
     original = $script:originalDisplayMode; changes = @(); restored = $null
 }
 
-# GetDataObject may wrap a delayed-rendered OLE clipboard owner. Capture
-# the data while that owner is still current, before publishing a paste.
-# Never retain a live IDataObject as the restoration snapshot.
-function Read-ClipboardSnapshot {
-    $sequence = [NativeAcceptanceWin]::GetClipboardSequenceNumber()
-    $source = [Windows.Forms.Clipboard]::GetDataObject()
-    $hadUnicode = [Windows.Forms.Clipboard]::ContainsText([Windows.Forms.TextDataFormat]::UnicodeText)
-    $unicode = if ($hadUnicode) { [Windows.Forms.Clipboard]::GetText([Windows.Forms.TextDataFormat]::UnicodeText) } else { $null }
-    $frozen = $null
-    $formats = @()
-    if ($null -ne $source) {
-        $formats = @($source.GetFormats($false))
-        if ($formats.Count -gt 0) {
-            $frozen = [Windows.Forms.DataObject]::new()
-            foreach ($format in $formats) {
-                $data = $source.GetData([string]$format, $false)
-                # Keep all advertised native formats that can be detached.
-                # Fail before editing if a format cannot be safely copied.
-                if ($null -eq $data) { throw 'An original clipboard format could not be materialized.' }
-                if ($data -is [string] -or $data.GetType().IsValueType) { $copy = $data }
-                elseif ($data -is [byte[]] -or $data -is [string[]]) { $copy = $data.Clone() }
-                elseif ($data -is [IO.MemoryStream]) { $copy = [IO.MemoryStream]::new($data.ToArray()) }
-                elseif ($data -is [Drawing.Image]) { $copy = $data.Clone() }
-                elseif ($data -is [Collections.Specialized.StringCollection]) {
-                    $copy = [Collections.Specialized.StringCollection]::new()
-                    foreach ($item in $data) { [void]$copy.Add($item) }
-                } else { throw 'An original clipboard format cannot be safely detached.' }
-                $frozen.SetData([string]$format, $false, $copy)
-            }
-            if ($hadUnicode -and $formats -contains [Windows.Forms.DataFormats]::UnicodeText) {
-                # Save the immutable text read from the original clipboard,
-                # not a potentially lazy conversion on the source object.
-                $frozen.SetData([Windows.Forms.DataFormats]::UnicodeText, $false, [string]$unicode)
-            }
-        }
-    }
-    if ([NativeAcceptanceWin]::GetClipboardSequenceNumber() -ne $sequence) {
-        return $null
-    }
-    if ($hadUnicode -and $null -eq $frozen) { throw 'The original UnicodeText could not be captured.' }
-    return @{ data = $frozen; had_unicode = $hadUnicode; unicode = $unicode; formats = $formats }
-}
-
-function Save-Clipboard {
-    for ($attempt = 0; $attempt -lt 3; $attempt++) {
-        $snapshot = Read-ClipboardSnapshot
-        if ($null -ne $snapshot) { return $snapshot }
-        Start-Sleep -Milliseconds 40
-    }
-    throw 'The clipboard changed while the original data was being captured.'
-}
-
-function Restore-Clipboard($Snapshot) {
-    if ($null -eq $Snapshot.data) { [Windows.Forms.Clipboard]::Clear() }
-    else { [Windows.Forms.Clipboard]::SetDataObject($Snapshot.data, $true, 5, 50) }
-    $hasUnicode = [Windows.Forms.Clipboard]::ContainsText([Windows.Forms.TextDataFormat]::UnicodeText)
-    if ($hasUnicode -ne $Snapshot.had_unicode) { throw 'The previous clipboard UnicodeText presence was not restored.' }
-    if ($Snapshot.had_unicode -and [Windows.Forms.Clipboard]::GetText([Windows.Forms.TextDataFormat]::UnicodeText) -cne $Snapshot.unicode) {
-        throw 'The previous clipboard UnicodeText content was not restored.'
-    }
-    if ($Snapshot.formats.Count) {
-        $actual = [Windows.Forms.Clipboard]::GetDataObject()
-        foreach ($format in $Snapshot.formats) {
-            if ($null -eq $actual -or -not $actual.GetDataPresent([string]$format, $false)) {
-                throw 'An original native clipboard format was not restored.'
-            }
-        }
-    }
-}
+. (Join-Path $PSScriptRoot 'native-windows-clipboard.ps1')
 
 function Test-ClipboardSnapshot {
     $saved = Save-Clipboard
@@ -396,6 +327,7 @@ function Find-Visible($Match, $Within = $null) {
     $roots = if ($null -ne $Within) { @($Within) } else { @(Roots) }
     $matches = @()
     foreach ($root in $roots) {
+        if ($null -eq $root) { continue }
         foreach ($element in (Elements $root)) {
             if ($null -eq $element) { continue }
             try {
@@ -504,39 +436,46 @@ function Read-Value($Control) {
 }
 
 function Summary($Control) {
-    $current = $Control.Current
-    $result = [ordered]@{
-        name = $current.Name; id = $current.AutomationId
-        role = $current.ControlType.ProgrammaticName.Replace('ControlType.', '')
-        enabled = $current.IsEnabled; offscreen = $current.IsOffscreen
-        focused = $current.HasKeyboardFocus; process_id = $current.ProcessId
-        native_window_handle = $current.NativeWindowHandle
+    try {
+        if ($null -eq $Control) { return $null }
+        $current = $Control.Current
+        $roleName = [string]$current.ControlType.ProgrammaticName
+        if ([string]::IsNullOrEmpty($roleName)) { return $null }
+        $result = [ordered]@{
+            name = $current.Name; id = $current.AutomationId
+            role = $roleName.Replace('ControlType.', '')
+            enabled = $current.IsEnabled; offscreen = $current.IsOffscreen
+            focused = $current.HasKeyboardFocus; process_id = $current.ProcessId
+            native_window_handle = $current.NativeWindowHandle
+        }
+        $bounds = $current.BoundingRectangle
+        if (-not $bounds.IsEmpty) { $result.bounds = @{ x = $bounds.X; y = $bounds.Y; width = $bounds.Width; height = $bounds.Height } }
+        $patterns = [ordered]@{
+            Invoke = [Windows.Automation.InvokePattern]::Pattern
+            SelectionItem = [Windows.Automation.SelectionItemPattern]::Pattern
+            ExpandCollapse = [Windows.Automation.ExpandCollapsePattern]::Pattern
+            Toggle = [Windows.Automation.TogglePattern]::Pattern
+        }
+        $actionPatterns = @()
+        foreach ($name in $patterns.Keys) {
+            $available = $null
+            if ($Control.TryGetCurrentPattern($patterns[$name], [ref]$available)) { $actionPatterns += $name }
+        }
+        $result.raw_enabled = $current.IsEnabled
+        $result.action_count = $actionPatterns.Count
+        $result.action_patterns = $actionPatterns
+        $pattern = $null
+        if ($Control.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern) -and $null -ne $pattern) {
+            $result.selected = $pattern.Current.IsSelected
+        }
+        $pattern = $null
+        if ($Control.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern) -and $null -ne $pattern) {
+            $result.checked = $pattern.Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+        }
+        return $result
+    } catch [Windows.Automation.ElementNotAvailableException] {
+        return $null
     }
-    $bounds = $current.BoundingRectangle
-    if (-not $bounds.IsEmpty) { $result.bounds = @{ x = $bounds.X; y = $bounds.Y; width = $bounds.Width; height = $bounds.Height } }
-    $patterns = [ordered]@{
-        Invoke = [Windows.Automation.InvokePattern]::Pattern
-        SelectionItem = [Windows.Automation.SelectionItemPattern]::Pattern
-        ExpandCollapse = [Windows.Automation.ExpandCollapsePattern]::Pattern
-        Toggle = [Windows.Automation.TogglePattern]::Pattern
-    }
-    $actionPatterns = @()
-    foreach ($name in $patterns.Keys) {
-        $available = $null
-        if ($Control.TryGetCurrentPattern($patterns[$name], [ref]$available)) { $actionPatterns += $name }
-    }
-    $result.raw_enabled = $current.IsEnabled
-    $result.action_count = $actionPatterns.Count
-    $result.action_patterns = $actionPatterns
-    $pattern = $null
-    if ($Control.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
-        $result.selected = $pattern.Current.IsSelected
-    }
-    $pattern = $null
-    if ($Control.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) {
-        $result.checked = $pattern.Current.ToggleState -eq [Windows.Automation.ToggleState]::On
-    }
-    return $result
 }
 
 function Edit-Identity($Control) {
@@ -974,6 +913,7 @@ function Dispatch($Request) {
             foreach ($root in (Roots)) {
                 foreach ($element in (Elements $root)) {
                     $item = Summary $element
+                    if ($null -eq $item) { continue }
                     if ($item.name.Length -gt 100) { $item.name = '[long native text redacted]' }
                     $items += $item
                     if ($items.Count -ge 500) { break }
@@ -981,7 +921,20 @@ function Dispatch($Request) {
             }
             return $items
         }
-        'find' { $control = Find-Control $Request.match ([bool]$Request.scroll); if ($null -eq $control) { return $null }; return (Summary $control) }
+        'find' {
+            $control = Find-Control $Request.match ([bool]$Request.scroll)
+            if ($null -eq $control) { return $null }
+            # A UIA provider can replace a painted node between lookup and
+            # summary. Retry only read operations against fresh live elements.
+            $deadline = [DateTime]::UtcNow.AddSeconds(2)
+            do {
+                $summary = Summary $control
+                if ($null -ne $summary) { return $summary }
+                Start-Sleep -Milliseconds 40
+                $control = Find-Visible $Request.match
+            } while ([DateTime]::UtcNow -lt $deadline)
+            return $null
+        }
         'activate' {
             $pickerAction = $Request.match.id -in @('choose_send', 'choose_folder', 'choose_save', 'import_ticket', 'save_diagnostics')
             if ($pickerAction) {
@@ -1128,7 +1081,7 @@ function Dispatch($Request) {
             $Request.match | Add-Member -NotePropertyName control -NotePropertyValue toggle -Force
             $control = Required-Control $Request.match
             $summary = Summary $control
-            if (-not $summary.Contains('checked')) { throw 'The native switch exposes no TogglePattern.' }
+            if ($null -eq $summary -or -not $summary.Contains('checked')) { throw 'The native switch exposes no live TogglePattern.' }
             if ($summary.checked -ne [bool]$Request.value) {
                 $pattern = $control.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
                 $pattern.Toggle()

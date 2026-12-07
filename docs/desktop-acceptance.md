@@ -362,6 +362,35 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
   保留拒绝符号链接、禁止覆盖、原子导出和失败清理，验收后正式发布再升级客户端。
   本 PR 不修改核心仓库或引入非发行依赖；不削减任何门禁。
 
+### 2026-12-07 GTK CI、核心导出与审查修复
+
+- [CI 47795983109](https://github.com/bruceblink/roamsend/actions/runs/47795983109)，
+  head `c8a30f7b441d1086fe44cb352669de3e3c6dba7c`，合并检出 `bd74700ae601db33689d3d2d3ef3353810934259`，
+  两者代码树 `faabdf681128db227258b0b5c1e8bdd071148cd9`。整体失败；macOS job 通过。
+- Linux 新增 GTK 沙箱实窗回归在 CI 通过；真实原生功能 4/12 通过、2 失败、6 受阻。
+  两次发送源文件选择均完成，接收目录和诊断目录在路径回读、Return 后未找到可用确认按钮。
+  原模态清理均经日志确认；22/22 原型比较完成，仍需逐图复核。
+- Windows 原生功能 5/12 通过、1 失败、6 受阻；文件传输完成等待超时，独立窗口输入
+  smoke 的 paste 同步失败，比较脚本 `Summary` 的瞬态空对象错误使比较仅完成 6/22。
+  剪贴板快照回归及 Rust 111 项测试通过。三个原始 ZIP SHA-256 已核对：
+  [Windows 16049727424](https://github.com/bruceblink/roamsend/actions/runs/47795983109/artifacts/16049727424)
+  `9b775f598b88ece294dd6b996250d726bfa4fa79e5ef26daa445c2557ed2d49d`；
+  [Linux 16049017741](https://github.com/bruceblink/roamsend/actions/runs/47795983109/artifacts/16049017741)
+  `cc6f3e5a6fc9cadba4dd1cf1d9e7e1a76fd6b09a1a8a89144b2102c38f8ffb57`；
+  [macOS 16049292852](https://github.com/bruceblink/roamsend/actions/runs/47795983109/artifacts/16049292852)
+  `55af14a9a66d3fd3fffd8f772f6ed236de7642718a36779541891001466e72c4`。
+- 核心库 [sendmer PR #17](https://github.com/bruceblink/sendmer/pull/17) 已独立修复 TM1 根节点类型。
+  新增真实 CLI/库传输回归在原 main 上复现 `staged export root is not a directory`，修复后通过。
+  不修改本仓库依赖版本，不引入未发行核心库；仍需核心 PR 的 CI、审查与正式发行。
+- 本次候选修复 [P1 审查意见](https://github.com/bruceblink/roamsend/pull/7#discussion_r4823757623)：
+  先验证实时开关状态，再触发 Save，之后验证持久化和可见确认；新增延迟持久化回归。
+  Windows Summary 只对失效节点做有界只读重查；两个 Windows 验收入口复用冻结剪贴板和验证恢复逻辑。
+  基础输入 smoke 改为实际 clipboard 与完整 native value 的有界回读，保留 16384/16385 字节边界及拒绝断言。
+  Linux 仅增加目录确认失败时的脱敏按钮状态证据，不宣称 portal 目录选择已经修复。
+- 隔离环境本轮 Linux 驱动 23/23、便携 Windows/设置回归 5/5、Python 编译、PowerShell 语法、
+  共用 clipboard P/Invoke 声明编译及差异检查通过。Windows 实际交互仍须 CI。
+  不变更 12 项功能、22 组比较、原型及发布门禁。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。
