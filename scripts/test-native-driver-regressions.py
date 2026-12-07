@@ -268,12 +268,31 @@ class ChooserRegression(unittest.TestCase):
         samples = iter([path, path, "/different", path, path, path, path, path])
         def sleep(seconds):
             elapsed[0] += seconds
-        with patch.object(self.driver, "focused_chooser_location", side_effect=lambda dialog: next(samples)) as read, \
+        self.driver.request_journal = None
+        with patch.object(self.driver, "focused_chooser_location", side_effect=lambda dialog, window: next(samples)) as read, \
              patch("native_ui_linux.time.monotonic", side_effect=lambda: elapsed[0]), \
              patch("native_ui_linux.time.sleep", side_effect=sleep):
             self.driver.wait_chooser_location(lambda: object(), path, "directory")
             self.assertEqual(read.call_count, 8)
             self.assertGreaterEqual(elapsed[0], 0.55)
+
+    def test_focused_gtk_entry_requires_showing_or_real_client_geometry(self):
+        from types import SimpleNamespace
+        self.driver.request_journal = None
+        node = Mock()
+        state = Mock()
+        state.contains.side_effect = lambda flag: flag == Atspi.StateType.FOCUSED
+        node.get_state_set.return_value = state
+        bounds = SimpleNamespace(x=110, y=210, width=120, height=30)
+        client = {"screen_x": 100, "screen_y": 200, "width": 400, "height": 300}
+        with patch.object(self.driver, "elements", side_effect=lambda roots: iter([node])), \
+             patch.object(Atspi.Text, "get_text", return_value="/fixture/dir"), \
+             patch.object(Atspi.Component, "get_extents", return_value=bounds), \
+             patch("native_ui_linux.client_geometry", return_value=client):
+            self.assertEqual(self.driver.focused_chooser_location(object(), "20"), "/fixture/dir")
+            bounds.x = 490
+            self.assertIsNone(self.driver.focused_chooser_location(object(), "20"))
+            self.assertIsNone(self.driver.focused_chooser_location(object()))
 
     def test_closed_chooser_can_restore_requester_foreground(self):
         self.driver.request_journal = None

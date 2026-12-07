@@ -614,28 +614,51 @@ class LinuxDriver:
         # permission to accept a basename, a different path or another file.
         return value == path or (kind == "directory" and value == path.rstrip("/") + "/")
 
-    def focused_chooser_location(self, dialog) -> str | None:
+    def focused_chooser_location(self, dialog, window: str | None = None) -> str | None:
         locations = []
+        observations = []
         for element in self.elements([dialog]):
             try:
                 states = element.get_state_set()
-                if (states.contains(Atspi.StateType.FOCUSED)
-                        and states.contains(Atspi.StateType.SHOWING)
-                        and element.get_editable_text_iface() is not None):
-                    iface = element.get_text_iface()
-                    if iface is not None:
-                        locations.append(Atspi.Text.get_text(iface, 0, -1))
+                if not states.contains(Atspi.StateType.FOCUSED) or element.get_editable_text_iface() is None:
+                    continue
+                showing = states.contains(Atspi.StateType.SHOWING)
+                # GTK's virtual entry can be focused before its SHOWING flag
+                # is updated. Only accept the alternate real geometry proof
+                # when it lies wholly inside the identified live dialog.
+                in_client = False
+                if not showing and window is not None:
+                    component = element.get_component_iface()
+                    if component is not None:
+                        bounds = Atspi.Component.get_extents(component, Atspi.CoordType.SCREEN)
+                        client = client_geometry(window)
+                        in_client = (bounds.width > 0 and bounds.height > 0
+                            and client["screen_x"] <= bounds.x
+                            and client["screen_y"] <= bounds.y
+                            and bounds.x + bounds.width <= client["screen_x"] + client["width"]
+                            and bounds.y + bounds.height <= client["screen_y"] + client["height"])
+                iface = element.get_text_iface()
+                value = Atspi.Text.get_text(iface, 0, -1) if iface is not None else None
+                observations.append({"showing": showing, "in_client": in_client,
+                                     "has_text": value is not None,
+                                     "utf8_bytes": len(value.encode("utf-8")) if value is not None else None})
+                if value is not None and (showing or in_client):
+                    locations.append(value)
             except GLib.Error:
                 continue
-        # Never accept a read from multiple ambiguous focused controls.
+        # Journal only state/length, never a path or clipboard value.
+        self.stage("chooser/location_read", focused_editables=observations,
+                   eligible_count=len(locations))
         return locations[0] if len(locations) == 1 else None
 
-    def wait_chooser_location(self, current_dialog, path: str, kind: str) -> None:
+    def wait_chooser_location(self, current_dialog, path: str, kind: str, window: str | None = None) -> None:
         deadline = time.monotonic() + 3
         stable_since = None
         while time.monotonic() < deadline:
-            value = self.focused_chooser_location(current_dialog())
+            value = self.focused_chooser_location(current_dialog(), window)
             now = time.monotonic()
+            self.stage("chooser/path_match", matches=value is not None and self.chooser_path_matches(value, path, kind),
+                       expected_utf8_bytes=len(path.encode("utf-8")))
             if value is not None and self.chooser_path_matches(value, path, kind):
                 if stable_since is None:
                     stable_since = now
@@ -700,7 +723,7 @@ class LinuxDriver:
             # GTK path completion may still be running when the first two
             # samples agree. Require a short continuous stable observation
             # inside the existing three-second readback deadline.
-            self.wait_chooser_location(current_dialog, path, request["kind"])
+            self.wait_chooser_location(current_dialog, path, request["kind"], window)
             # Keep the actual clipboard owner until selection or cancellation
             # finishes, as in the successful isolated GTK fixture. Restore in
             # finally so failed/cancelled operations cannot leak fixture data.
@@ -708,7 +731,7 @@ class LinuxDriver:
             # The GTK location entry handles Return to commit a typed path.
             # An accessibility button action can report true while leaving the
             # modal open (observed in CI). Submit the verified live field first.
-            location = self.focused_chooser_location(current_dialog())
+            location = self.focused_chooser_location(current_dialog(), window)
             if (location is None or not self.chooser_path_matches(location, path, request["kind"])
                     or run("xdotool", "getwindowfocus", check=False) != window):
                 raise RuntimeError("The native GTK chooser location or keyboard focus changed before submission")
