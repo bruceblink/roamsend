@@ -170,22 +170,28 @@ def main() -> int:
             if not edit.get("accepted") or driver.request({"pid": app.pid, "op": "value", "match": ticket}) != invalid:
                 raise RuntimeError("The native ticket edit was not confirmed")
             wait_for("the enabled receive action", lambda: (driver.request({"pid": app.pid, "op": "find", "match": receive, "scroll": True}) or {}).get("enabled"))
-            driver.request({"pid": app.pid, "op": "activate", "match": receive})
+            # Match the prototype's real submit click. Never activate a second
+            # time to repair focus, because Retry is a real action.
+            submit_op = "click_button" if sys.platform == "win32" else "activate"
+            driver.request({"pid": app.pid, "op": submit_op, "match": receive})
             error = {"id": "workspace-error", "contains": catalog["receiver"]["invalidTicket"]}
             wait_for("the native invalid-ticket error", lambda: driver.request({"pid": app.pid, "op": "find", "match": error, "scroll": True}))
             assertions = {"input": invalid, "native_value_confirmed": True, "error": catalog["receiver"]["invalidTicket"]}
             if sys.platform == "win32":
-                # InvokePattern does not necessarily transfer keyboard focus to
-                # the button. Match a real submit-button focus and keep the
-                # rejection visible; no caret masking or relaxed frame checks.
-                focused = driver.request({"pid": app.pid, "op": "focus", "match": {"id": "receive-primary", "role": "Button"}})
-                if (not focused or not focused.get("focused") or focused.get("id") != "receive-primary"
+                # The native keyboard path (Tab) is already covered by the
+                # basic Windows acceptance. Do not assume UIA SetFocus can
+                # focus the virtual NSH submit button after its label changes.
+                focused = driver.request({"pid": app.pid, "op": "leave_edit", "match": ticket})
+                if (not focused or not focused.get("focused") or not focused.get("id")
+                        or focused.get("id") == "receive-ticket"
+                        or focused.get("ticket_focus_cleared") is not True
                         or driver.request({"pid": app.pid, "op": "value", "match": ticket}) != invalid
                         or not driver.request({"pid": app.pid, "op": "find", "match": error, "scroll": False})
                         or (driver.request({"pid": app.pid, "op": "find", "match": ticket, "scroll": False}) or {}).get("focused") is not False):
-                    raise RuntimeError("The native rejection state changed while moving focus from the ticket to the submit button")
+                    raise RuntimeError("The native rejection state or verified focus changed")
                 assertions["native_focus_id"] = focused["id"]
                 assertions["ticket_focus_cleared"] = True
+                assertions["native_tab_sent"] = focused["tab_sent"]
             capture_state(driver, app, output, report, args.locale, "workspace-invalid-ticket", theme, 1024, 720,
                           asserted_state="short_ticket_rejected", assertions=assertions)
             driver.request({"pid": app.pid, "op": "close"})

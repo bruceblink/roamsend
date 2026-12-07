@@ -263,6 +263,31 @@ Windows N01/N08/N09 通过。macOS 实际记录 `AXIsProcessTrusted=true` 与屏
 
 CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和票据文件。归档应保留报告中的冻结清单、实际 SHA、运行环境和错误摘要。不得为了补证把完整 bearer ticket、文件内容或无关用户路径写进公开报告。
 
+### 2026-12-07 PR #7 原生回归与剩余阻塞
+
+- 候选 head：`25dda52d0b1d8941680406fde82170f34b485bec`；CI 合并检出
+  `9baab1b42fe825e7c1c4084457cd0eb162405a86`，两者代码树均为
+  `9e73465f050b4454e796c6241c4ef8a9d1ab3242`。
+  [CI 47729399979](https://github.com/bruceblink/roamsend/actions/runs/47729399979) 整体失败。
+- 三平台 Rust 测试各 111 项通过；Windows 真正执行 UnicodeText、RTF 和空剪贴板恢复回归，
+  该独立回归通过。Windows 原生功能 4/12 通过、2 失败、6 受阻；文件发送源选择与源文件恢复
+  已进入后续步骤，但接收目录选择未发现对话框，诊断导出也未发现对话框。不能判定完整传输通过。
+- Windows 比较 10/22，短票据拒绝后的 `receive-primary` 虚拟按钮焦点设置失败。
+  Linux 比较 22/22、原生功能 2/12 通过、4 失败、6 受阻；两平台原图、哈希与实际像素尺寸已核对，
+  比较结果仍需逐图审阅。macOS runner 实际显示器 1024×768 点、可用高度 674 点，
+  请求 1024×720 点时客户区实测 1024×642 点，不能认定通过。
+- 原始 ZIP SHA-256 均与 GitHub metadata 匹配：
+  [Windows 16021776763](https://github.com/bruceblink/roamsend/actions/runs/47729399979/artifacts/16021776763)
+  `7c298c078f14ddd55055da2b78d5b1c995a6c1f59dd4d30798014adfde337e4e`；
+  [Linux 16020788351](https://github.com/bruceblink/roamsend/actions/runs/47729399979/artifacts/16020788351)
+  `b17ba76bee50ed069d6d928e3108bf846735a82c336923d97835dbd0441496bb`；
+  [macOS 16021367350](https://github.com/bruceblink/roamsend/actions/runs/47729399979/artifacts/16021367350)
+  `5d3d5286b900d8fc95bd54d1c595eb1902971e69d248747ddbf2fed286423fce`。
+- P0-S1 后续候选：保留已通过的发送源选择路径和剪贴板恢复修复；目录选择操作增加真实鼠标命中、
+  Win32/UIA 双重窗口发现与脱敏诊断。拒绝票据截图使用真实提交和实际键盘焦点转移，
+  不屏蔽光标、不缩放截图、不跳过 22 组门禁。此为待复验改动，不代表原生通过。
+  Linux、macOS 后续切片仍未通过，不改变既有验收标准。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。

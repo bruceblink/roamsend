@@ -12,6 +12,7 @@ Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class NativeAcceptanceWin {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
@@ -30,6 +31,30 @@ public static class NativeAcceptanceWin {
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    private delegate bool EnumWindowCallback(IntPtr h, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowCallback callback, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder name, int capacity);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    public static string WindowClass(IntPtr h) {
+        var name = new StringBuilder(256);
+        GetClassName(h, name, name.Capacity);
+        return name.ToString();
+    }
+    public static IntPtr[] VisibleDialogs(uint pid) {
+        var result = new System.Collections.Generic.List<IntPtr>();
+        EnumWindowCallback callback = delegate(IntPtr h, IntPtr data) {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner == pid && IsWindowVisible(h) && WindowClass(h) == "#32770")
+                result.Add(h);
+            return true;
+        };
+        if (!EnumWindows(callback, IntPtr.Zero)) throw new InvalidOperationException("Native window enumeration failed.");
+        return result.ToArray();
+    }
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
@@ -588,8 +613,13 @@ function Set-Text($Control, [string]$Value) {
     return (Edit-Text $Control $Value $true)
 }
 
+# Independent Win32 enumeration covers native common item dialogs that UIA
+# temporarily omits. All candidates still require the same live owner/PID checks.
 function Native-PickerWindows {
     $handles = [Collections.Generic.HashSet[IntPtr]]::new()
+    foreach ($handle in [NativeAcceptanceWin]::VisibleDialogs([uint32]$script:targetProcess.Id)) {
+        if ($handle -ne $script:handle) { [void]$handles.Add($handle) }
+    }
     foreach ($root in (Roots)) {
         if ($null -eq $root) { continue }
         $condition = [Windows.Automation.PropertyCondition]::new(
@@ -613,6 +643,97 @@ function Native-PickerWindows {
         }
     }
     return @($handles)
+}
+
+function Write-PickerObservation([string]$Stage, $Handles) {
+    $items = @()
+    foreach ($item in @($Handles)) {
+        $h = [IntPtr]$item
+        $ownerPid = [uint32]0
+        [void][NativeAcceptanceWin]::GetWindowThreadProcessId($h, [ref]$ownerPid)
+        $items += @{ hwnd = $h.ToInt64(); pid = $ownerPid
+            class = [NativeAcceptanceWin]::WindowClass($h)
+            root_owner = [NativeAcceptanceWin]::GetAncestor($h, 3).ToInt64()
+            visible = [NativeAcceptanceWin]::IsWindowVisible($h) }
+    }
+    $record = @{ utc = [DateTime]::UtcNow.ToString('o'); stage = $Stage
+        pid = $script:targetProcess.Id; main = $script:handle.ToInt64()
+        foreground = [NativeAcceptanceWin]::GetForegroundWindow().ToInt64()
+        candidates = $items }
+    # No clipboard, paths, ticket values, or UIA names are included.
+    $record | ConvertTo-Json -Compress -Depth 5 | Add-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-picker-observations.jsonl')
+}
+
+function Click-VerifiedButton($Match) {
+    $control = Required-Control $Match
+    $current = $control.Current
+    if ($current.AutomationId -cne $Match.id -or $current.ProcessId -ne $script:targetProcess.Id -or
+        $current.ControlType -ne [Windows.Automation.ControlType]::Button -or
+        $current.IsOffscreen -or -not $current.IsEnabled) {
+        throw 'The exact visible native button is unavailable.'
+    }
+    [void][NativeAcceptanceWin]::SetForegroundWindow($script:handle)
+    $deadline = [DateTime]::UtcNow.AddSeconds(2)
+    while ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 40
+    }
+    $control = Required-Control $Match $false
+    $current = $control.Current
+    $bounds = $current.BoundingRectangle
+    $client = [NativeAcceptanceWin+Rect]::new()
+    $origin = [NativeAcceptanceWin+Point]::new()
+    if ($current.AutomationId -cne $Match.id -or $current.ProcessId -ne $script:targetProcess.Id -or
+        $current.ControlType -ne [Windows.Automation.ControlType]::Button -or
+        $current.IsOffscreen -or -not $current.IsEnabled -or $bounds.IsEmpty -or
+        $bounds.Width -le 0 -or $bounds.Height -le 0 -or
+        -not [NativeAcceptanceWin]::GetClientRect($script:handle, [ref]$client) -or
+        -not [NativeAcceptanceWin]::ClientToScreen($script:handle, [ref]$origin)) {
+        throw 'The live native button geometry cannot be verified.'
+    }
+    $x = [int]($bounds.X + $bounds.Width / 2)
+    $y = [int]($bounds.Y + $bounds.Height / 2)
+    if ($x -lt $origin.X -or $y -lt $origin.Y -or
+        $x -ge ($origin.X + $client.Right - $client.Left) -or
+        $y -ge ($origin.Y + $client.Bottom - $client.Top)) {
+        throw 'The native button center is outside the actual client.'
+    }
+    $point = [NativeAcceptanceWin+Point]::new()
+    $point.X = $x; $point.Y = $y
+    $previous = [NativeAcceptanceWin+Point]::new()
+    if (-not [NativeAcceptanceWin]::GetCursorPos([ref]$previous)) {
+        throw 'The original cursor position is unavailable.'
+    }
+    try {
+        if (-not [NativeAcceptanceWin]::SetCursorPos($x, $y)) { throw 'Native pointer positioning failed.' }
+        $hit = [NativeAcceptanceWin]::WindowFromPoint($point)
+        if ($hit -eq [IntPtr]::Zero -or [NativeAcceptanceWin]::GetAncestor($hit, 2) -ne $script:handle -or
+            [NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+            throw 'The native button is not in the actual foreground target window.'
+        }
+        # Confirm the live accessibility hit, permitting a text child of the button.
+        $node = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($x, $y))
+        $confirmed = $false
+        for ($depth = 0; $depth -lt 16 -and $null -ne $node; $depth++) {
+            if ($node.Current.ProcessId -ne $script:targetProcess.Id) { break }
+            if ($node.Current.AutomationId -ceq $Match.id -and
+                $node.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+                $node.Current.IsEnabled -and -not $node.Current.IsOffscreen) { $confirmed = $true; break }
+            $node = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
+        }
+        if (-not $confirmed -or [NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+            throw 'The native pointer did not hit the exact intended button.'
+        }
+        $actual = [NativeAcceptanceWin+Point]::new()
+        if (-not [NativeAcceptanceWin]::GetCursorPos([ref]$actual) -or
+            $actual.X -ne $x -or $actual.Y -ne $y -or
+            [NativeAcceptanceWin]::GetAncestor([NativeAcceptanceWin]::WindowFromPoint($actual), 2) -ne $script:handle) {
+            throw 'The native pointer or target window changed before activation.'
+        }
+        [NativeAcceptanceWin]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+        [NativeAcceptanceWin]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    } finally {
+        [void][NativeAcceptanceWin]::SetCursorPos($previous.X, $previous.Y)
+    }
 }
 
 function Live-Picker([IntPtr]$Handle) {
@@ -653,14 +774,18 @@ function Dialog($Request) {
         $deadline = [DateTime]::UtcNow.AddSeconds(12)
         while ([DateTime]::UtcNow -lt $deadline) {
             $handles = @(Native-PickerWindows)
-            if ($handles.Count -gt 1) { throw 'Multiple live native picker candidates; refusing an ambiguous modal.' }
-            if ($handles.Count -eq 1) {
+            if ($handles.Count -gt 1) {
+                Write-PickerObservation 'ambiguous' $handles
+                throw 'Multiple live native picker candidates; refusing an ambiguous modal.'
+            }
+            if ($handles.Count -eq 1 -and [NativeAcceptanceWin]::GetForegroundWindow() -eq [IntPtr]$handles[0]) {
                 $dialogHandle = [IntPtr]$handles[0]
                 break
             }
             Start-Sleep -Milliseconds 100
         }
-        if ($dialogHandle -eq [IntPtr]::Zero) { throw 'A real Windows file picker did not appear.' }
+        Write-PickerObservation 'discovery' @(Native-PickerWindows)
+        if ($dialogHandle -eq [IntPtr]::Zero) { throw 'A real foreground Windows file picker did not appear.' }
         $dialog = Live-Picker $dialogHandle
         $title = $dialog.Current.Name
         $path = [IO.Path]::GetFullPath([string]$Request.path)
@@ -705,7 +830,9 @@ function Dialog($Request) {
         $accepted = $true
         return @{ title = $title; kind = $Request.kind; mechanism = 'Windows common item dialog / UI Automation / verified dismissal'; native_window_handle = $dialogHandle.ToInt64(); process_id = $pidKey; discovery = 'New PID-validated, foreground, main-window-owned modal'; dismissal_verified = $true }
     } finally {
-        [void]$script:pendingPickers.Remove($pidKey)
+        # A picker that never became observable is an uncertain operation.
+        # Do not open another picker for that PID while it remains unresolved.
+        if ($dialogHandle -ne [IntPtr]::Zero) { [void]$script:pendingPickers.Remove($pidKey) }
         if (-not $accepted -and $dialogHandle -ne [IntPtr]::Zero -and [NativeAcceptanceWin]::IsWindowVisible($dialogHandle)) {
             # Cancel only the same identified foreground modal. Never leave a
             # failed receive chooser available to the next diagnostic case.
@@ -785,18 +912,76 @@ function Dispatch($Request) {
                 if ($script:pendingPickers.ContainsKey($script:targetProcess.Id) -or @(Native-PickerWindows).Count -ne 0) {
                     throw 'An earlier native picker is still present or pending; refusing to open another.'
                 }
-                [void][NativeAcceptanceWin]::SetForegroundWindow($script:handle)
-                $deadline = [DateTime]::UtcNow.AddSeconds(2)
-                while ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle -and [DateTime]::UtcNow -lt $deadline) {
-                    Start-Sleep -Milliseconds 40
+                Write-PickerObservation 'before_open' @(Native-PickerWindows)
+                $script:pendingPickers[$script:targetProcess.Id] = [string]$Request.match.id
+                if ($Request.match.id -in @('choose_folder', 'choose_save', 'save_diagnostics')) {
+                    Click-VerifiedButton $Request.match
+                } else {
+                    # Preserve the already demonstrated file-open path.
+                    [void][NativeAcceptanceWin]::SetForegroundWindow($script:handle)
+                    $deadline = [DateTime]::UtcNow.AddSeconds(2)
+                    while ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle -and [DateTime]::UtcNow -lt $deadline) {
+                        Start-Sleep -Milliseconds 40
+                    }
+                    if ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+                        throw 'The intended main window could not become the native picker owner.'
+                    }
+                    Activate (Required-Control $Request.match)
                 }
-                if ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
-                    throw 'The intended main window could not become the native picker owner.'
-                }
+                Write-PickerObservation 'after_open' @(Native-PickerWindows)
+            } else {
+                Activate (Required-Control $Request.match)
             }
-            Activate (Required-Control $Request.match)
-            if ($pickerAction) { $script:pendingPickers[$script:targetProcess.Id] = [string]$Request.match.id }
             return $true
+        }
+        'click_button' {
+            Click-VerifiedButton $Request.match
+            return $true
+        }
+        'leave_edit' {
+            $edit = Required-Control $Request.match $false
+            $identity = Edit-Identity $edit
+            if ($identity.id -cne $Request.match.id -or $identity.owner -ne $script:handle -or
+                [NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+                throw 'The requested edit is not in the verified foreground main window.'
+            }
+            $tabSent = $false
+            if ($edit.Current.HasKeyboardFocus) {
+                $null = Focused-Edit $identity
+                [Windows.Forms.SendKeys]::SendWait('{TAB}')
+                $tabSent = $true
+            }
+            $deadline = [DateTime]::UtcNow.AddSeconds(2)
+            while ([DateTime]::UtcNow -lt $deadline) {
+                $live = Find-Control $Request.match $false
+                $focused = [Windows.Automation.AutomationElement]::FocusedElement
+                if ($null -eq $focused -or $focused.Current.ProcessId -ne $script:targetProcess.Id -or
+                    $focused.Current.IsOffscreen -or -not $focused.Current.HasKeyboardFocus -or
+                    $focused.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -or
+                    -not $focused.Current.AutomationId) {
+                    # A virtual NSH node may not be returned by FocusedElement.
+                    # Require a unique freshly enumerated visible focus target.
+                    $main = [Windows.Automation.AutomationElement]::FromHandle($script:handle)
+                    $liveFocus = @((Elements $main) | Where-Object {
+                        $_.Current.ProcessId -eq $script:targetProcess.Id -and $_.Current.HasKeyboardFocus -and
+                        -not $_.Current.IsOffscreen -and $_.Current.AutomationId -and
+                        $_.Current.ControlType -ne [Windows.Automation.ControlType]::Edit
+                    })
+                    $focused = if ($liveFocus.Count -eq 1) { $liveFocus[0] } else { $null }
+                }
+                if ($null -ne $live -and $live.Current.AutomationId -ceq $Request.match.id -and
+                    $live.Current.ProcessId -eq $script:targetProcess.Id -and -not $live.Current.HasKeyboardFocus -and
+                    $null -ne $focused -and $focused.Current.ProcessId -eq $script:targetProcess.Id -and
+                    $focused.Current.HasKeyboardFocus -and -not $focused.Current.IsOffscreen -and
+                    $focused.Current.ControlType -ne [Windows.Automation.ControlType]::Edit -and
+                    $focused.Current.AutomationId -and $focused.Current.AutomationId -cne $Request.match.id -and
+                    [NativeAcceptanceWin]::GetForegroundWindow() -eq $script:handle) {
+                    return @{ id = $focused.Current.AutomationId; focused = $true
+                        ticket_focus_cleared = $true; tab_sent = $tabSent }
+                }
+                Start-Sleep -Milliseconds 40
+            }
+            throw 'The native edit did not lose focus to a verified visible control.'
         }
         'focus' {
             $control = Required-Control $Request.match $false
