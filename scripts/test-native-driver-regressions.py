@@ -294,6 +294,33 @@ class ChooserRegression(unittest.TestCase):
             self.assertIsNone(self.driver.focused_chooser_location(object(), "20"))
             self.assertIsNone(self.driver.focused_chooser_location(object()))
 
+    def test_duplicate_gtk_observations_are_deduplicated_by_remote_identity(self):
+        from types import SimpleNamespace
+        self.driver.request_journal = None
+        def entry(path, bus=":1.42"):
+            node = Mock()
+            node.path = path
+            node.app = SimpleNamespace(bus_name=bus)
+            states = Mock()
+            states.contains.side_effect = lambda flag: flag in (Atspi.StateType.FOCUSED, Atspi.StateType.SHOWING)
+            node.get_state_set.return_value = states
+            return node
+        a, alias = entry("/accessible/entry"), entry("/accessible/entry")
+        b = entry("/accessible/other")
+        c = entry("/accessible/entry", ":1.43")
+        unknown = entry(None)
+        for nodes, values, expected in (
+            ([a, alias], ["/fixture", "/fixture"], "/fixture"),
+            ([a, b], ["/fixture", "/fixture"], None),
+            ([a, c], ["/fixture", "/fixture"], None),
+            ([a, alias], ["/fixture", "/different"], None),
+            ([unknown, unknown], ["/fixture", "/fixture"], None),
+        ):
+            with self.subTest(expected=expected, count=len(nodes)), \
+                 patch.object(self.driver, "elements", side_effect=lambda roots: iter(nodes)), \
+                 patch.object(Atspi.Text, "get_text", side_effect=values):
+                self.assertEqual(self.driver.focused_chooser_location(object()), expected)
+
     def test_closed_chooser_can_restore_requester_foreground(self):
         self.driver.request_journal = None
         with patch.object(self.driver, "window", return_value="10"), \

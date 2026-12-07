@@ -452,6 +452,38 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
 - 隔离环境 Linux 驱动 26/26、便携 Windows/设置回归 5/5、Python 编译、
   PowerShell 语法与 Git 差异检查通过；保留全部原生功能、原型和安全门禁。
 
+### 2026-12-07 原生焦点身份与分块下拉框验收修订
+
+- [CI 47823271742](https://github.com/bruceblink/roamsend/actions/runs/47823271742)，
+  head `583e23679b7b2301c4e73d81692bd6f814ee8db9`，合并检出
+  `4296aba431d5836f905bab4daa10097c13bed577`，代码树 `e684e8dc1cc5c1f52d61e9e764c965f364a18da1`。
+  三平台 Rust 各 111 项通过；macOS job 通过；Windows/Linux 原生功能各 4/12 通过，
+  22/22 原型比较均完成，仍需逐图审阅。独立 GTK 沙箱与 Windows 剪贴板回归通过。
+- Linux 原始请求日志显示 file chooser 与诊断 chooser 的每次回读均有两个 FOCUSED、
+  SHOWING、可读文本条目；发送源两者均为 95 UTF-8 字节，诊断目录两者均为 83 字节。
+  现行唯一性检查拒绝两条观察。旧日志不含远端身份，不能断言二者是同一节点。
+  新候选按 AT-SPI D-Bus 应用名称与对象路径去重；不同身份即使文本一致仍拒绝，
+  同一身份读值冲突或无法确认身份的多个条目仍拒绝。原始路径稳定、前台焦点、
+  模态关闭、最终文件系统断言保持不变；诊断只记录计数，不记录路径或节点标识。
+- Windows 原生设置失败于打开 Download chunk 后未找到 8 MiB 选项；失败可访问性树
+  显示唯一同 PID Download chunk ComboBox、空 AutomationId、ExpandCollapse 可用、
+  当前 32 MiB 且无选项列表。NSH 0.7.2 的 select 实现定义实际 press 为展开/收起。
+  新候选仅对该控件使用唯一精确名称、角色、PID 与实际屏幕命中验证的真实鼠标操作，
+  验证展开状态后再点击目标 ListItem，随后验证弹窗关闭及 Collapsed。
+  不把点击成功当作持久化通过，保留原有偏好及重启恢复检查。
+- 原始 ZIP SHA-256 已实测核对：
+  [Windows 16060689943](https://github.com/bruceblink/roamsend/actions/runs/47823271742/artifacts/16060689943)
+  `fd42275ead165c28455e4e65a505135c9b8f93594873e68c09315dc8f7ff6c90`；
+  [Linux 16061313647](https://github.com/bruceblink/roamsend/actions/runs/47823271742/artifacts/16061313647)
+  `f35ed0b960d2472f0be801eb75b11427a5e20d755d8ce8925782b8ce512f8eb2`；
+  [macOS 16062031676](https://github.com/bruceblink/roamsend/actions/runs/47823271742/artifacts/16062031676)
+  `16916c8e7dc81e3dd71272b01c9cb7e3e1b695de524da4aa18de4e315f936230`。
+- Linux 驱动回归 27/27、便携 Windows/设置回归 5/5、Python 编译、PowerShell 语法、
+  Rust 源码大小与 Git 差异检查通过。Sprites 独立 GTK 全驱动复验仍受本地 AT-SPI 调用
+  阻塞，22 秒外层截止退出 124，不计为原生通过，不关闭沙箱。
+- sendmer 0.13.0 正式依赖尚未包含已合并的 TM1 单文件修复。未改变依赖、协议或验收门禁，
+  新 head 的真实原生验收及代码、安全审查尚待完成。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。
