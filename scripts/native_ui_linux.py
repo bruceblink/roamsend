@@ -614,9 +614,27 @@ class LinuxDriver:
         # permission to accept a basename, a different path or another file.
         return value == path or (kind == "directory" and value == path.rstrip("/") + "/")
 
+    @staticmethod
+    def chooser_accessible_identity(element):
+        # AT-SPI can expose the same accessible via multiple traversal edges.
+        # D-Bus application name and object path identify the remote node,
+        # independent of the Python wrapper or the text it currently exposes.
+        try:
+            application = element.app
+            bus = application.bus_name if application is not None else None
+            path = element.path
+        except (AttributeError, GLib.Error):
+            return None
+        if isinstance(bus, str) and bus and isinstance(path, str) and path.startswith("/"):
+            return (bus, path)
+        return None
+
     def focused_chooser_location(self, dialog, window: str | None = None) -> str | None:
-        locations = []
+        locations = {}
+        unidentified = []
         observations = []
+        conflict = False
+        duplicates = 0
         for element in self.elements([dialog]):
             try:
                 states = element.get_state_set()
@@ -643,13 +661,26 @@ class LinuxDriver:
                                      "has_text": value is not None,
                                      "utf8_bytes": len(value.encode("utf-8")) if value is not None else None})
                 if value is not None and (showing or in_client):
-                    locations.append(value)
+                    identity = self.chooser_accessible_identity(element)
+                    if identity is None:
+                        # Without a remote identity we cannot prove two
+                        # observations describe the same control.
+                        unidentified.append(value)
+                    elif identity in locations:
+                        duplicates += 1
+                        if locations[identity] != value:
+                            conflict = True
+                    else:
+                        locations[identity] = value
             except GLib.Error:
                 continue
-        # Journal only state/length, never a path or clipboard value.
+        # Journal only state/length and counts, never paths, identities,
+        # clipboard values or input text.
+        distinct = list(locations.values()) + unidentified
         self.stage("chooser/location_read", focused_editables=observations,
-                   eligible_count=len(locations))
-        return locations[0] if len(locations) == 1 else None
+                   eligible_count=len(distinct), duplicate_observations=duplicates,
+                   unidentified_count=len(unidentified), identity_conflict=conflict)
+        return distinct[0] if len(distinct) == 1 and not conflict else None
 
     def wait_chooser_location(self, current_dialog, path: str, kind: str, window: str | None = None) -> None:
         deadline = time.monotonic() + 3

@@ -666,15 +666,18 @@ function Write-PickerObservation([string]$Stage, $Handles) {
     $record | ConvertTo-Json -Compress -Depth 5 | Add-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-picker-observations.jsonl')
 }
 
-function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOption = $false) {
-    $expectedRole = if ($PopupOption) { [Windows.Automation.ControlType]::ListItem } else { [Windows.Automation.ControlType]::Button }
-    if ($PopupOption -and (-not $Match.name -or $PickerAction)) { throw 'Invalid native popup option request.' }
+function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOption = $false, [bool]$ComboTrigger = $false) {
+    $expectedRole = if ($PopupOption) { [Windows.Automation.ControlType]::ListItem } elseif ($ComboTrigger) { [Windows.Automation.ControlType]::ComboBox } else { [Windows.Automation.ControlType]::Button }
+    $namedTarget = $PopupOption -or $ComboTrigger
+    if (($PopupOption -and $ComboTrigger) -or ($namedTarget -and (-not $Match.name -or $PickerAction))) {
+        throw 'Invalid native popup or combobox request.'
+    }
     function Matches-ClickTarget($Current) {
-        if ($PopupOption) { return $Current.ControlType -eq $expectedRole -and $Current.Name -ceq $Match.name }
+        if ($namedTarget) { return $Current.ControlType -eq $expectedRole -and $Current.Name -ceq $Match.name }
         return $Current.ControlType -eq $expectedRole -and $Current.AutomationId -ceq $Match.id
     }
     function Resolve-ClickTarget {
-        if (-not $PopupOption) { return (Required-Control $Match $false) }
+        if (-not $namedTarget) { return (Required-Control $Match $false) }
         $found = @()
         foreach ($root in (Roots)) {
             if ($null -eq $root) { continue }
@@ -691,7 +694,7 @@ function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOp
         return $found[0]
     }
     # A client inside the monitor can still overlap the taskbar.
-    if (-not $PopupOption) { Ensure-InteractiveClient; $null = Required-Control $Match }
+    if (-not $namedTarget) { Ensure-InteractiveClient; $null = Required-Control $Match }
     $control = Resolve-ClickTarget
     $current = $control.Current
     if (-not (Matches-ClickTarget $current) -or $current.ProcessId -ne $script:targetProcess.Id -or
@@ -769,6 +772,30 @@ function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOp
     } finally {
         [void][NativeAcceptanceWin]::SetCursorPos($previous.X, $previous.Y)
     }
+}
+
+function Chunk-Expansion($Match) {
+    $found = @()
+    foreach ($root in (Roots)) {
+        if ($null -eq $root) { continue }
+        foreach ($element in (Elements $root)) {
+            if ($null -eq $element) { continue }
+            try {
+                $current = $element.Current
+                if ($current.Name -ceq $Match.name -and
+                    $current.ControlType -eq [Windows.Automation.ControlType]::ComboBox -and
+                    $current.ProcessId -eq $script:targetProcess.Id -and
+                    $current.IsEnabled -and -not $current.IsOffscreen) { $found += $element }
+            } catch [Windows.Automation.ElementNotAvailableException] {}
+        }
+    }
+    if ($found.Count -ne 1) { return $null }
+    $pattern = $null
+    try {
+        if ($found[0].TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern) -and
+            $null -ne $pattern) { return [string]$pattern.Current.ExpandCollapseState }
+    } catch [Windows.Automation.ElementNotAvailableException] {}
+    return $null
 }
 
 function Live-Picker([IntPtr]$Handle) {
@@ -1075,7 +1102,29 @@ function Dispatch($Request) {
         }
         'select' {
             $Request.match | Add-Member -NotePropertyName control -NotePropertyValue choice -Force
-            Activate (Positioned-Choice $Request.match)
+            if ($Request.match.id -eq 'set_chunk') {
+                # The pinned NSH combobox handles a real press by toggling
+                # its popup. ExpandCollapse returned without opening it in CI.
+                # UIA reports an empty AutomationId for this control; require
+                # the exact unique localized ComboBox and verified hit instead.
+                Ensure-InteractiveClient
+                $null = Positioned-Choice $Request.match
+                $expansion = Chunk-Expansion $Request.match
+                if ($expansion -eq 'Collapsed') {
+                    Click-VerifiedButton $Request.match '' $false $true
+                } elseif ($expansion -ne 'Expanded') {
+                    throw 'The native chunk combobox expansion state could not be verified.'
+                }
+                $deadline = [DateTime]::UtcNow.AddSeconds(3)
+                do {
+                    $expansion = Chunk-Expansion $Request.match
+                    if ($expansion -eq 'Expanded') { break }
+                    Start-Sleep -Milliseconds 40
+                } while ([DateTime]::UtcNow -lt $deadline)
+                if ($expansion -ne 'Expanded') { throw 'The native chunk combobox did not expand after its verified press.' }
+            } else {
+                Activate (Positioned-Choice $Request.match)
+            }
             if ($Request.match.id -eq 'language-select') {
                 $search = $null
                 $deadline = [DateTime]::UtcNow.AddSeconds(5)
@@ -1090,7 +1139,12 @@ function Dispatch($Request) {
             $option = $null
             $deadline = [DateTime]::UtcNow.AddSeconds(5)
             while ([DateTime]::UtcNow -lt $deadline) {
-                $option = Find-Control ([pscustomobject]@{ name = [string]$Request.value; control = 'option' }) $false
+                $optionMatch = if ($Request.match.id -eq 'set_chunk') {
+                    [pscustomobject]@{ name = [string]$Request.value; role = 'ListItem' }
+                } else {
+                    [pscustomobject]@{ name = [string]$Request.value; control = 'option' }
+                }
+                $option = Find-Control $optionMatch $false
                 if ($null -ne $option) { break }
                 Start-Sleep -Milliseconds 50
             }
@@ -1103,7 +1157,7 @@ function Dispatch($Request) {
                     # Do not allow another mutation while this popup remains
                     # open. All actual persisted values are checked by the case.
                     $live = Find-Visible $item
-                    if ($null -eq $live) { return $true }
+                    if ($null -eq $live -and (Chunk-Expansion $Request.match) -eq 'Collapsed') { return $true }
                     Start-Sleep -Milliseconds 40
                 } while ([DateTime]::UtcNow -lt $deadline)
                 throw 'The native chunk option did not dismiss its popup after the verified click.'
