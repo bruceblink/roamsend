@@ -173,8 +173,21 @@ def main() -> int:
             driver.request({"pid": app.pid, "op": "activate", "match": receive})
             error = {"id": "workspace-error", "contains": catalog["receiver"]["invalidTicket"]}
             wait_for("the native invalid-ticket error", lambda: driver.request({"pid": app.pid, "op": "find", "match": error, "scroll": True}))
+            assertions = {"input": invalid, "native_value_confirmed": True, "error": catalog["receiver"]["invalidTicket"]}
+            if sys.platform == "win32":
+                # InvokePattern does not necessarily transfer keyboard focus to
+                # the button. Match a real submit-button focus and keep the
+                # rejection visible; no caret masking or relaxed frame checks.
+                focused = driver.request({"pid": app.pid, "op": "focus", "match": {"id": "receive-primary", "role": "Button"}})
+                if (not focused or not focused.get("focused") or focused.get("id") != "receive-primary"
+                        or driver.request({"pid": app.pid, "op": "value", "match": ticket}) != invalid
+                        or not driver.request({"pid": app.pid, "op": "find", "match": error, "scroll": False})
+                        or (driver.request({"pid": app.pid, "op": "find", "match": ticket, "scroll": False}) or {}).get("focused") is not False):
+                    raise RuntimeError("The native rejection state changed while moving focus from the ticket to the submit button")
+                assertions["native_focus_id"] = focused["id"]
+                assertions["ticket_focus_cleared"] = True
             capture_state(driver, app, output, report, args.locale, "workspace-invalid-ticket", theme, 1024, 720,
-                          asserted_state="short_ticket_rejected", assertions={"input": invalid, "native_value_confirmed": True, "error": catalog["receiver"]["invalidTicket"]})
+                          asserted_state="short_ticket_rejected", assertions=assertions)
             driver.request({"pid": app.pid, "op": "close"})
             process_record["exit_code"] = app.wait(timeout=12)
             process_record["forced"] = False
