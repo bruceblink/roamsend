@@ -484,6 +484,40 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
 - sendmer 0.13.0 正式依赖尚未包含已合并的 TM1 单文件修复。未改变依赖、协议或验收门禁，
   新 head 的真实原生验收及代码、安全审查尚待完成。
 
+### 2026-12-08 GTK Portal 目录浏览初始化与主线验收
+
+- [PR #7](https://github.com/bruceblink/roamsend/pull/7) 已合并，main
+  `2a050cf6dfde11746c296f049b369288ab31b37d` 的 tree 为
+  `309b635f62a22e8bf6b1714c3eaf1bccfa0c42dc`，与候选 head `fd796fc662210aba8952395fd8d1a345ba028e83` 一致。
+  [PR CI 47836165623](https://github.com/bruceblink/roamsend/actions/runs/47836165623) 和
+  [main CI 47950931704](https://github.com/bruceblink/roamsend/actions/runs/47950931704) 均未通过：
+  Windows 原生功能 5/12、Linux 4/12，macOS job 通过，Windows/Linux 各 22/22 比较完成但需逐图复核。
+  合并不等于验收。继续保留 P0 原生门禁。
+- PR CI 的原始 ZIP 摘要已实测并与 GitHub metadata 匹配：
+  [Windows 16068287790](https://github.com/bruceblink/roamsend/actions/runs/47836165623/artifacts/16068287790)
+  `8dc2f212053132da585edc5a3f6b097bb9b30e88b9b387725f326c52314d6248`；
+  [Linux 16068251602](https://github.com/bruceblink/roamsend/actions/runs/47836165623/artifacts/16068251602)
+  `6e4952f0457b4511d65ebbffbffa726e60dd0adc0210a5a96a10baad647880e6`；
+  [macOS 16067401263](https://github.com/bruceblink/roamsend/actions/runs/47836165623/artifacts/16067401263)
+  `9fd3abcac61cd98b990cb020e0643ef7bd0754444c8a44a229e5013dd073410a`。
+- Linux 原始日志确认同一远端节点的重复观察去重成功，路径匹配及两个文件源选择通过。
+  接收目录和诊断目录在 Return 后仍停留于 GTK chooser，真实自定义确认按钮 raw_enabled=false。
+  Windows 分块大小设置和重启持久化通过，文件传输仍失败于 sendmer manifest 导出；
+  已合并的 sendmer 核心修复尚未进入正式发行版本。
+- 对照复现：锁定的 gpui-fast-linux 0.1.19 使用 XDG Portal OpenFile，目录请求不设置 current_folder。
+  在 Sprites Ubuntu 26.04.1 上，以真实 GTK portal、同类自定义确认标签、无初始目录和 Unicode 目录执行。
+  未初始化浏览时未收到成功响应；先按 GTK 的 Alt+Home 再输入并提交路径，实际返回码 0、URI 完全匹配。
+  该实验支持先初始化浏览模式的修复，不推断所有 GTK 版本内部状态完全一致。
+- 新候选：仅目录选择在已核验的前台模态内执行 Alt+Home，等待真实确认按钮启用后
+  才进入原有 Ctrl+L、稳定路径回读、焦点复查、提交、模态关闭与结果校验流程。
+  不强制点击禁用按钮、不关闭沙箱、不修改传输层或延长原有提交期限。
+- 新增独立真实 XDG Portal 回归：不设置 current_folder，分别使用 Save to folder: 和
+  Choose a folder for the diagnostic report 标签，验证真实返回码 0、精确 Unicode 目录 URI
+  及原模态消失。隔离环境实测 GTK/portal 4/4，Linux 驱动 29/29、便携 Windows 回归 5/5，
+  真实回归报告 SHA-256 `9ba776fe05cb9fe2295d1d65438d504244ca72e1d4daa97ae7e296a28a163013`。
+  `/dev/fuse` 权限警告仍存在，但非沙箱化 fixture 请求实际成功；未放宽平台保护。
+  独立 fixture 不代替 RoamSend 应用完整验收，CI 新 head 尚需验证。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。
