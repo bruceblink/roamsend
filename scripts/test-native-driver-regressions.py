@@ -321,6 +321,34 @@ class ChooserRegression(unittest.TestCase):
                  patch.object(Atspi.Text, "get_text", side_effect=values):
                 self.assertEqual(self.driver.focused_chooser_location(object()), expected)
 
+    def test_directory_browse_initialization_requires_live_enabled_response(self):
+        self.driver.request_journal = None
+        dialog, button = object(), object()
+        with patch("native_ui_linux.run", return_value="20") as run, \
+             patch.object(self.driver, "find_in", return_value=button), \
+             patch.object(self.driver, "summary", side_effect=[
+                 {"enabled": False, "offscreen": False},
+                 {"enabled": True, "offscreen": False},
+             ]), patch("native_ui_linux.time.sleep"):
+            self.driver.prepare_directory_chooser(lambda: dialog, "20", "Select")
+            run.assert_any_call("xdotool", "key", "--clearmodifiers", "alt+Home")
+            self.assertEqual([c.args for c in run.call_args_list if "key" in c.args],
+                             [("xdotool", "key", "--clearmodifiers", "alt+Home")])
+        with patch("native_ui_linux.run", return_value="wrong") as run:
+            with self.assertRaisesRegex(RuntimeError, "does not own keyboard focus"):
+                self.driver.prepare_directory_chooser(lambda: dialog, "20", "Select")
+            run.assert_called_once_with("xdotool", "getwindowfocus", check=False)
+
+    def test_directory_browse_initialization_fails_if_response_stays_disabled(self):
+        self.driver.request_journal = None
+        with patch("native_ui_linux.run", return_value="20"), \
+             patch.object(self.driver, "find_in", return_value=object()), \
+             patch.object(self.driver, "summary", return_value={"enabled": False, "offscreen": False}), \
+             patch("native_ui_linux.time.monotonic", side_effect=[0, 0, 4]), \
+             patch("native_ui_linux.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "response remained unavailable"):
+                self.driver.prepare_directory_chooser(lambda: object(), "20", "Select")
+
     def test_closed_chooser_can_restore_requester_foreground(self):
         self.driver.request_journal = None
         with patch.object(self.driver, "window", return_value="10"), \
