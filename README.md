@@ -52,14 +52,21 @@ workspace developed after that release. [GitHub Releases](https://github.com/bru
 | macOS | Apple Silicon | Disk image (`.dmg`) |
 | Linux | amd64, ARM64 | AppImage and DEB |
 
-RoamSend is designed for computers and phones. Native Shell (NSH) supports shared UI components
-and provides iOS and Android backends. This repository builds the GPUI desktop app, and its GitHub
-Releases page provides the desktop downloads listed above. [NSH platform documentation](https://nsh.dev/docs/)
+RoamSend is designed for computers and phones. The current repository still builds the NSH/GPUI
+desktop client; the published downloads above are desktop-only. [Rune](https://github.com/anomalyco/rune)
+is the chosen long-term UI framework for macOS, Windows, Linux, iOS and Android. The migration is
+planned, not shipped; mobile apps have not yet passed native acceptance.
 
 ## Project direction
 
 RoamSend uses the sendmer library for encrypted transport, integrity checks, and transfer
 recovery. [sendmer](https://github.com/bruceblink/sendmer)
+
+The project is a long-term personal project without a fixed delivery deadline. The Rune rebuild will
+preserve the sendmer protocol and recovery contracts, separate application logic from UI, validate
+mobile file authorization early, and retire NSH/GPUI after equivalent native behavior is verified.
+The [mainline design and R0–R14 development plan](docs/MAINLINE.md)
+is the authoritative development sequence; the existing desktop client is the migration reference.
 
 The development plan includes nearby device discovery and receive confirmation inspired by
 LocalSend, and short invitation codes for remote transfers inspired by croc.
@@ -79,7 +86,7 @@ cargo test --workspace --all-features --locked
 cargo run
 ```
 
-The application uses the published `gpui-kit` 0.11.0 crate with the `gpui-fast` backend and embeds the
+The current NSH baseline uses the published `gpui-kit` 0.11.0 crate with the `gpui-fast` backend and embeds the
 NSH 0.7.2 native workspace surface. It consumes the
 published [`sendmer`](https://crates.io/crates/sendmer) `0.13.0` crate through its opaque
 `SendHandle` lifecycle API and versioned event envelope, so a clean checkout does not depend on a

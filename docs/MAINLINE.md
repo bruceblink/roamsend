@@ -1,8 +1,8 @@
 # RoamSend 主线设计与开发计划
 
-RoamSend 原名 AlterSendmer。项目面向桌面和移动设备，使用 Native Shell（NSH）复用界面组件和
-交互逻辑。当前公开发布包面向桌面。本文记录项目的主线设计和开发计划。旧 Tauri 客户端的迁移步骤
-见 [迁移文档](MIGRATION.md)。
+RoamSend 原名 AlterSendmer，是面向桌面与移动设备的个人长期原生文件传输项目。
+**2026-12-20 技术方向：使用 Rune 重构客户端，按第 9 节 R0–R14 顺序推进，不设固定交付期限。**
+当前源码和公开发布包仍为既有桌面客户端；目标架构未实现。第 1–8 节保留 NSH 基线、历史证据和需要继承的业务契约；与新架构或计划冲突时，以第 9 节目标为准。旧 Tauri 客户端迁移见 [迁移文档](MIGRATION.md)。
 
 ## 1.1 2026-11-27 核心简化迁移边界
 
@@ -24,7 +24,7 @@ CI 增加 workspace tests；原生窗口和真实弱网体验不计入本地自�
 ## 1.2 2026-11-29 至 2026-12-06 NSH 迁移历史
 
 本节保留 A13 系列历史设计、实现和验收记录。A13 不再作为独立的现行开发队列。
-2026-12-06 起，第 9 节 P0–P6 是唯一线性开发计划。未完成的 A10/A13 工作按职责归入对应阶段。
+2026-12-06 起曾采用 P0–P6 线性计划；2026-12-20 已由第 9 节 R0–R14 接替。未完成的 A10/A13/P0–P6 工作按新阶段映射继续验收。
 已批准的原型配色和 UI 样式保持稳定；仍需以真实原生操作、等尺寸截图和平台验收证明功能及布局正确。
 旧 AlterSendmer 名称仅用于历史版本、既有安装兼容标识及历史证据链接。
 
@@ -138,7 +138,7 @@ CI 增加原生窗口证据。Windows 通过独立 STA PowerShell 进程检查�
 需要先滚动到可见区域，再通过 UI Automation 定位。截图脚本保留全部输入断言，并对此增加
 了有界滚动查找。完整三平台质量门禁与自动审查的最终结果见 [PR #3](https://github.com/bruceblink/alter-sendmer/pull/3)。
 
-### A13.1.5 2026-12-03 原型一致性与完整桌面流程复验（历史记录；剩余工作归入 P0）
+### A13.1.5 2026-12-03 原型一致性与完整桌面流程复验（历史记录；原 P0 工作映射见第 9 节）
 
 人工验收发现上一轮原生 UI 与原型不一致。本轮恢复原型的 76 px 顶栏、230 px 侧栏、
 标题层级、双列发送/接收卡片、活动列表顺序、稳定滚动条留白和深浅色样式。原型源文件保持
@@ -178,7 +178,7 @@ CI 增加原生窗口证据。Windows 通过独立 STA PowerShell 进程检查�
 桌面安装包沿用 `AlterSendmer`，内部 Rust 库沿用 `alter_sendmer`。
 安装标识使用 `top.likanug.alter-sendme`，配置目录沿用 `AlterSendme` 以兼容现有安装。
 
-## 2. 产品边界与当前基线
+## 2. 产品边界与既有 NSH 基线
 
 本版 `AlterSendmer v0.8.0` 使用 crates.io 的 `sendmer 0.13.0`、`gpui-kit 0.11.0` 和
 `nsh-platform-gpui 0.7.2`。
@@ -200,7 +200,7 @@ CI 增加原生窗口证据。Windows 通过独立 STA PowerShell 进程检查�
 - 账号、云端文件存储、后台同步、多租户控制面或自建 relay 运维。
 - 使用本地 path、Git revision 或提交哈希绕过 sendmer 正式版本发布顺序。
 
-## 3. 总体架构与依赖方向
+## 3. 既有 NSH 总体架构与依赖方向
 
 ```mermaid
 flowchart LR
@@ -236,7 +236,7 @@ flowchart LR
 异步任务的返回值和取消句柄为准。桌面客户端不得读取 sendmer 私有临时目录、manifest、
 FsStore、Router 或底层 connection/request ID。
 
-## 4. 应用状态与并发模型
+## 4. 既有应用状态与并发模型
 
 `AlterSendmeApp` 是唯一 UI 状态机，持有当前工作区、选择路径、ticket、偏好、历史、提示和主题。
 异步任务只通过 `WeakEntity` 回到 GPUI 主线程；每次传输分配 generation，旧任务完成时不得覆盖
@@ -297,7 +297,7 @@ Idle -> Connecting -> Metadata -> Transporting -> Exporting -> Finalizing -> Com
 历史保存在应用数据目录的 `history.json`，只包含角色、展示路径、大小、耗时、平均速度、时间、
 结果，以及可选 session ID、错误码和阶段；新增字段保持旧文件反序列化兼容。
 
-## 6. 交互与视觉规范
+## 6. 既有交互与视觉规范（继承行为契约）
 
 - 默认窗口 `1024x720`，最小 `760x560`；内容区滚动，固定控件不得因状态或翻译改变布局尺寸。
 - 发送和接收位于同一传输工作区；侧栏提供工作区、历史和设置导航。活动卡片与结果摘要
@@ -315,7 +315,7 @@ Idle -> Connecting -> Metadata -> Transporting -> Exporting -> Finalizing -> Com
 界面验收至少覆盖 `1024x720` 与 `760x560` 的发送、接收和设置页，以及语言浮层。长票据、
 禁用态、失败重试、长翻译和帮助展开需有可重复检查，不能只凭编译通过宣称视觉完成。
 
-## 7. 平台、更新与发布
+## 7. 既有平台、更新与发布契约
 
 | 平台 | 发布资产 |
 | --- | --- |
@@ -373,120 +373,261 @@ UI Automation 校验选中状态；AccessKit 语义子项完成，但不代表�
 
 历史代码结构拆分（`d553615`）及 Windows 选择器、系统目录打开和进度信息修复
 （`e46b9d9`、`87091d4`）继续保留；历史 42 项测试不替代最新候选测试。
-未完成的桌面质量改进归入 P0，恢复与传输证据归入 P1。后台 daemon、跨设备同步、
+未完成的桌面质量改进原归入 P0，恢复与传输证据原归入 P1；现按第 9 节映射执行。后台 daemon、跨设备同步、
 账号、云端托管和多租户控制面仍须独立产品设计，不进入当前一次性文件传输主线。
 
-## 9. 唯一线性开发计划（2026-12-06 对齐）
+## 9. 唯一现行开发计划：Rune 重构（2026-12-20）
 
-按 P0 → P1 → P2 → P3 → P4 → P5 → P6 顺序执行。每次只推进一个未完成切片；
-上一切片的适用门禁通过、PR 审查完成并合并后，再同步 main 开始下一切片。
-不把历史合并、历史截图、低层测试或原型演示当成最新候选的完整验收。
-A10/A13 仅用于历史追踪，不再作为并行队列。保留既有 sendmer 公开 API 和恢复安全语义。
+### 9.1 技术决策与执行状态
 
-### 9.1 当前基线与执行位置
+维护者确定 Rune 为长期目标 GUI 框架。RoamSend 是个人长期项目，不设固定交付日期。
+迁移成本不是否决条件，但不得以架构目标替代实际验收。采用同一仓库、逐阶段重构、独立 PR。
+现有 NSH 客户端是冻结的功能、数据兼容、视觉与行为参考，不作为第二条长期产品线。
+不继续增加 NSH 专属功能。必要的维护性修复由维护者单独决定，不得阻塞新架构的独立研究。
+最终删除 NSH、GPUI Kit、GPUI 及相关桥接依赖。保留历史版本和可回溯提交，不删除已发布资产。
 
-对齐基线：main `ed1d17cbab51b40ff2bfc601aaf767eb7df69a86`，tree `067a064423c3db9ebee95cac3fcfa3db52c3ff9a`。
-[CI 47623440794](https://github.com/bruceblink/roamsend/actions/runs/47623440794) 三平台
-source size、fmt、check、strict Clippy、111 项 Rust 测试和原生 build 通过，
-但三平台整体 job 均失败。Windows 原生功能 4/12 passed、2 failed、6 blocked，
-截图比较 6/22；Linux 原生功能 2/12 passed、4 failed、6 blocked，截图比较 22/22
-仍需逐图复核；macOS 客户区尺寸检查失败，完整功能未验收。详见
-[桌面验收台账](desktop-acceptance.md) 与 [视觉验收记录](../design-qa.md)。
+- 当前代码基线：[RoamSend main](https://github.com/bruceblink/roamsend/tree/2a050cf6dfde11746c296f049b369288ab31b37d)，tree `309b635f62a22e8bf6b1714c3eaf1bccfa0c42dc`。
+- Rune 静态研究基线：[Rune dev](https://github.com/anomalyco/rune/tree/75744cec4665b9e11516d1a69f31c588cdef3e9a)。此 SHA 是 R0 的候选依赖，不是已经通过构建的依赖。上游仍处于 pre-release，README 推荐固定 dev SHA；当前 rust-toolchain.toml 为 Rust 1.99.1。RoamSend 实际最低 Rust 版本须由 R0 的干净构建确定，不能直接照抄上游工具链。
+- [当前 main CI 47950931704](https://github.com/bruceblink/roamsend/actions/runs/47950931704)：Windows 和 Linux 原生桌面工作流失败；macOS job 成功，但 macOS 未执行完整原生传输矩阵。不能称旧客户端完整验收通过。
+- [PR #8](https://github.com/bruceblink/roamsend/pull/8) 在本次读取时仍处于 open 状态，处理旧 NSH/GPUI GTK portal 目录选择器问题。其说明记录 Windows TM1 单文件导出还需 sendmer 正式发布修复。本计划不关闭、合并、修改该 PR，也不把其中候选证据当成 main 的通过结果。
+- 旧 P0–P6 的完整计划、旧版本目标和未完成工作见[冻结的历史主线](https://github.com/bruceblink/roamsend/blob/2a050cf6dfde11746c296f049b369288ab31b37d/docs/MAINLINE.md#9-唯一线性开发计划2026-12-06-对齐)。P0–P6 不再是现行开发队列，其需求和门禁映射至 R0–R14；未验证项仍然未验证。
+- 当前唯一执行位置为 **R0（待实施）**。本次变更仅制定设计。没有修改 Cargo manifest、实现代码、原型资源、CI 或 release；没有执行 Rune 构建、设备测试或 A/B 性能测试。
 
-PR #6 已于 2026-12-04 合并为维护者授权的阶段性集成，不等于完整验收。
-2026-12-06 维护者批准当前配色和样式；不重复大规模 UI 重设计。
-当前唯一执行位置：**P0-S1**。下文切片均为待执行计划，不声明已经通过或已发布。
+选型理由：Rune 将布局、文本、状态更新、绘制和平台宿主纳入同一上游体系；有机会减少 NSH → NSH Platform GPUI → GPUI Kit → GPUI 的适配链和版本协调，并统一移动端与桌面端设计语言。Rune 的内部 crate 数量并不等于应用复杂度，其独立平台后端也不意味着行为天然一致。与 Siftivra 共享 Rune 工程经验即可，不强制两个产品使用同一 SHA，也不提前建立公共组件框架。发生框架问题时先固定复现，按 Rune README 的贡献规则向上游提交 issue（上游不接收 PR）；安全问题走其私有报告渠道，等待修复或审查过的最小补丁。不得因赶进度回退为双框架长期维护。
 
-### P0 桌面功能闭环与质量验收
+### 9.2 Rune 已观察能力、限制与证据
 
-| 切片 | 工作范围 | 退出条件 |
-| --- | --- | --- |
-| P0-S1 | Windows 剪贴板 UnicodeText 恢复、原生文件/目录选择器确认与截图采集空对象失败定位 | 真实原生操作、旧内容恢复、选择结果和错误路径断言通过；回归测试与当前 head 证据可复核 |
-| P0-S2 | Linux 原生选择器、诊断导出、窗口激活、退出与资源清理 | 确认真实 modal 消失、选定路径/报告存在、窗口可交互、正常退出；不关闭 GTK 沙箱或放宽既定时限 |
-| P0-S3 | Windows/Linux 完整功能矩阵与原型对比 | 各 12 项原生用例通过；各 22 组同平台、同状态、原始像素截图比较完成并逐图复核 |
-| P0-S4 | macOS 客户区几何、原生功能与 Retina 对比 | 真实客户区和显示倍率可测；完整 12 项功能与对应原型状态比较；无固定窗框补偿或缩放 |
-| P0-S5 | 真实拖放、键盘与辅助技术、IME、21 locale、最小窗口、高 DPI 与多屏 | 独立记录实际组合输入、候选窗、焦点、路径、字体/显示倍率及异常场景；解决裁切与交互缺陷 |
-| P0-S6 | 安装、首次启动、卸载、升级、签名与配置迁移 | Windows x64/ARM64、Linux amd64/ARM64、macOS ARM64 实际适用安装形式和更新/回滚证据；合法签名、失败不替换、数据保留 |
-| P0-S7 | 三平台最终回归和稳定桌面基线冻结 | 所有 P0 适用原生功能、视觉、平台及质量门禁在最终候选通过，原始工件和审查绑定实际 head/tree |
+以下证据均固定于候选 SHA，属于静态源码与文档抽查，不是 RoamSend 运行结果。
 
-保留单一宿主状态机、独立模型/持久化/输入/渲染/测试模块；补齐路径不存在、权限不足、
-非 ASCII 路径、网络盘和目标占用等异常；保留长票据字节边界、帮助、诊断隐私、偏好迁移、
-历史兼容与退出清理。若切片过程中发现下一切片依赖的既有缺陷，先修复当前切片必要前置，
-不要提前实施无关功能。P0 内安装与更新是当前桌面功能验收；P6 不重复基础实现。
+- [README.md](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/README.md)、[Cargo.toml](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/Cargo.toml)、[Rust 工具链](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/rust-toolchain.toml)：Rust 原生 GPU 界面，覆盖桌面与移动宿主；固定同一 Git URL 和 revision。优先 Git pin，不能误选 crates.io 同名脚本语言。升级 Rune 独立 PR，锁文件、许可证、feature、编译和交互回归一并审查。上游 MIT 许可证与[第三方声明](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/THIRD_PARTY_NOTICES.md)须随适用分发保留；RoamSend 现有 AGPL-3.0 许可不变。
+- [ARCHITECTURE.md](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/ARCHITECTURE.md)：通用 input、poll、view、layout、paint 主要仍运行在调用线程，原生应用通常为 OS UI 线程。已有部分异步呈现路径（Android Vulkan submit/present、特定 macOS overlay、可选 retained-layer 与特定 Metal pose lease）。它们不是通用独立渲染线程，不能作为应用性能承诺。
+- [Hello](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/examples/hello/src/main.rs)、[Live Values](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/examples/live-values/src/main.rs)、[框架 API 指南](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/crates/rune/README.md)：App/AppSpec/Cx/El、Live/LiveText、虚拟列表、Latest、headless 截图与脚本交互存在。进度可以通过细粒度订阅更新；实际开销须测量。Latest 只用于可丢弃旧结果的查询，不用于必须完整处理的传输事件。
+- [桌面拖放示例](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/examples/drop-files/src/main.rs)：桌面文件拖放、打开和 reveal 等 API 存在；系统 chooser、IME、clipboard、高 DPI、无障碍和真实文件传输仍须逐平台验证。
+- [IOS.md](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/IOS.md)、[iOS picker](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/crates/rune/src/platform/ios/picker.rs)：UIKit/CAMetalLayer/CADisplayLink、输入法、VoiceOver、safe area、剪贴板、文档选择和生命周期桥接存在。picker 包含有界 security-scoped URL guard；路径或 UI 对象的有效期不能替代持续文件授权。iOS GPU 实际后端由固定版本配置决定，不假定所有平台均走原生 Metal。模拟器验证不证明设备权限、锁屏或后台传输。
+- [ANDROID.md](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/ANDROID.md)、[Android document provider](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/crates/rune/src/platform/android/document.rs)、[Android Hello](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/examples/android-hello/src/lib.rs)：Kotlin RuneActivity/RuneView + JNI + ANativeWindow、IME、TalkBack、SAF、分享入口存在。Android provider 用 ContentResolver 文件描述符提供 FileHandle；路径式 open_file/open_folder/save_file 在该平台被拒绝。目录树授权、持久 URI 权限、后台服务、非原子 provider 写入及 sendmer PathBuf 适配是本产品待验证项。
+- [Rune CLI](https://github.com/anomalyco/rune/blob/75744cec4665b9e11516d1a69f31c588cdef3e9a/crates/rune-cli/README.md)：pin 同步、开发和打包工具存在。使用前验证实际 feature、工具链、锁解析与可复现安装；不自动替换现有 cargo-packager 更新信任链。
 
-### P1 可恢复传输与文件一致性
+开发基线优先 macOS Apple Silicon，移动端最小运行验证必须在完整业务重构前完成。
+Windows x64、Linux x86_64、iOS Simulator、Android Emulator 进入早期 probe；Windows ARM64、Linux ARM64 及移动真机不能由交叉编译或模拟器代替，后续单独验收。Web 不属于本轮范围。
 
-依赖：P0 退出。按独立切片补齐大文件、海量小文件、目录/TM1、持久恢复缓存和跨进程恢复，
-再覆盖断网、网络切换、relay fallback、重试、取消、资源释放与长时间传输的资源消耗。
-稳定 manifest、chunk 校验、缺失范围/幂等重传、路径安全、最终摘要与原子导出由 sendmer Core
-负责；客户端仅使用已发布的公开 API，不读取其私有缓存布局或另建第二套恢复协议。
-`recovery.json`、manifest 摘要、chunk size/count、已验证字节、恢复次数和恢复状态属于已有
-客户端展示基础，按真实事件和最终输出验证，补齐恢复状态、剩余字节、速率、连接路径和预计时间。
-兼容历史与退出清理，核对实际导出文件大小、每文件及目录摘要、源文件未变和冲突目标保护。
-使用 [弱网验收说明](weak-network-acceptance.md) 和 `scripts/weaknet-baseline.sh`，
-记录 150 ms RTT、抖动、限速、丢包、短时断网及组合场景下的恢复结果、耗时和最终 SHA-256；
-不把旧 sendmer 版本报告或同机 relay-disabled 流程当成最新弱网证据。
-需要核心变更时，先由 sendmer 独立完成契约、验证和正式 crate 发布，再适配 RoamSend。
+### 9.3 目标产品与交互设计
 
-### P2 设备发现与连接管理
+产品目标：一个无需强制账号、默认不托管用户文件、支持直接连接和加密 relay 回退的原生文件传输工具。
+五个平台共享语义及设计系统，尊重各平台权限和交互习惯，不追求完全相同的像素或窗口形态。
+核心场景按顺序为手动 ticket 传输、可恢复传输、附近设备发现与接收确认、远程短邀请码、丰富的文件选择和分享。
+首次运行直接进入工作区；不强制登录、不可自动接受未知设备或在未授权前读取对方内容。
 
-依赖：P1 退出。先冻结 Discovery Adapter 字段、权限、威胁边界、过期/拒绝/重复邀请规则和回退，
-再实现附近设备列表、接收前确认、网络变化重新发现、IPv4/IPv6 回退、relay 健康及连接路径诊断。
-优先评估受控 UDP multicast；不可用时评估同网段 register fallback 与手工地址。设备别名、
-类型、系统、端口、协议版本和指纹等发现数据仅为候选信息，不视为可信身份或下载权限。
-保留现有手工 ticket 入口。参考 [LocalSend 协议](https://github.com/localsend/protocol/blob/main/README.md)
-与 [LocalSend README](https://github.com/localsend/localsend/blob/main/README.md)，不混入其 REST 协议。
+- 工作区：展示当前真实会话。桌面保留批准原型的工作区、Activity、Settings、发送/接收双列布局、活动状态与紧凑控制；窄窗口改为可滚动单列。桌面默认 1024×720，最小 760×560 逻辑尺寸，按真实 DPI 验收；原型文件和旧截图保持不变。移动端采用单列导航（发送/接收入口、活动、设置），适配 safe area、键盘、系统返回、横竖屏与动态字号；以 390×844 为初始参考而非固定屏幕假设。
+- 发送：选择来源 → 验证授权、文件数量、大小 → 开始共享 → 显示/复制/保存 ticket → 真实连接、进度与结果 → 停止并清理。准备期间可取消；等待接收方不伪造传输进度。
+- 接收：粘贴或导入 ticket → 验证字节、格式与目的地授权 → 明确开始接收 → 展示进度、导出与清理 → 结果和 reveal/分享。目标冲突保持原文件；失败只在上游允许时提供重试。完成状态来自真实返回与完整性证据。
+- Activity：真实会话、历史摘要、终态、错误码、重试与恢复信息；取消、拒绝、失败、过期与已验证成功必须区分。后续大列表使用稳定主键的虚拟化，不提前暴露多任务功能。
+- Settings：21 种现有 locale、浅色/深色/系统主题、现有 relay/重试/分块/上传上限/接收方数量/会话生命周期/manifest/缓存/诊断/更新。一次修改须有持久化结果；失败保留上一个有效值。上传速率保留 MiB/s 输入，显示速率单位与业务含义一致。默认不自动复制 ticket；用户显式启用才允许。
+- UI 由真实状态和能力字段决定操作是否可用，宿主也校验相同规则；不出现无实际实现的暂停、继续、后台传输或安全授权按钮。无障碍使用语义 label、role、focus 和状态公告，不能仅依赖颜色、图标或截图。检查 CJK 输入、RTL、非 BMP 字符、长翻译、增大字号、触摸目标与键盘导航。
+- 保留票据、诊断、路径及失败重试边界。近距发现、短 PIN/QR、照片分享、后台服务等按后续阶段实现，不在旧功能对等阶段强加新需求。
 
-### P3 设备身份与安全授权
+### 9.4 目标架构与模块迁移
 
-依赖：P2 退出。先完成威胁模型、身份/密钥生命周期、授权字段及协议边界审查；再评估设备公钥
-或证书指纹、首次确认、指纹变化检测、可信设备管理、短 PIN/二维码邀请与 PAKE、票据有效期、
-下载次数、撤销和会话范围。密钥派生必须绑定双方身份、会话与协议版本；分享票据与下载会话
-分别认证。安全回归覆盖未经认证的发现、路径遍历、文件名渲染、超长消息、压缩炸弹、
-临时文件清理和日志隐私；日志排除票据、密钥、绝对路径和文件内容。
-参考 [LocalSend 安全记录](https://github.com/localsend/localsend/security) 与
-[croc](https://github.com/schollz/croc/blob/main/README.md)，不复制内部传输实现。
-核心 ticket/PAKE 等协议能力需要 sendmer 正式发布后再接入，不能仅在 UI 宣称支持。
+采用 Rust workspace、一个应用状态所有者、一个传输 runtime、一个 Rune UI 体系。
+以下目录是 R1/R3 的目标提案，不是当前目录；不为了形式增加 crate。最初可以将 adapter、storage、platform contract 置于 core 的模块中，出现明确独立测试或平台依赖需求再拆分。
 
-### P4 文件传输与用户体验增强
+```text
+roamsend/
+  crates/
+    roamsend-core/       # 领域模型、应用命令、状态机、事件投影、端口
+    roamsend-transfer/   # sendmer 公开契约、生命周期、事件与取消适配
+    roamsend-platform/   # 授权文件/目录、存储、系统能力及平台实现
+    roamsend-ui/         # Rune 共享设计系统、页面、投影与绑定
+  apps/
+    desktop/             # macOS / Windows / Linux 的组合入口
+    ios/                 # iOS host、权限、应用生命周期与签名配置
+    android/             # Android host、JNI、Manifest 与服务
+```
 
-依赖：P3 退出。按独立切片推进多文件、混合目录、空目录和目录根策略、跨平台路径显示，
-目标冲突策略（覆盖/改名/跳过/逐项确认）、发送前摘要、文件数和总大小、可用磁盘空间、
-真实任务管理、短文本与剪贴板发送、QR 展示/扫描和完成摘要。取消/暂停/继续/重试按钮必须
-对应实际会话能力；原型演示不代表暂停/继续已实现。已有核心能力不重复实现，不弱化冲突
-保护、原子导出或最终校验。
+依赖方向：core 不依赖 Rune、NSH 或任何 OS UI API。transfer 和 platform 实现 core 的端口；
+ui 依赖 core 的只读 ViewState 和类型化 Command，不访问 core 私有 worker、文件系统缓存或网络。
+apps 负责组合依赖、runtime 初始化、窗口/Activity 生命周期接入。平台原生桥接允许少量 Swift/UIKit、Kotlin/JNI，
+只处理系统能力，不复制传输逻辑或创建独立业务状态。业务网络、校验、持久缓存和限速由已发布 sendmer 负责。
+不得形成 Rune 包裹 NSH/GPUI、双 UI runtime 或 JS bridge 的过渡永久架构。
 
-### P5 移动端与生态接入
+静态源码迁移清单（链接均固定于当前 RoamSend 基线）：
 
-依赖：P4 退出。依次验证 iOS 原生、Android 原生、NSH 组件复用及各平台权限、分享菜单、
-后台传输、二维码、通知、取消和恢复。随后评估 CLI/headless（历史候选名 `alter-sendmer-cli`；
-公开名称待进入本阶段确定），复用同一 Transfer Adapter、ticket、manifest 和更新签名契约，
-覆盖标准输入输出、退出码、JSON 事件和脚本化冲突策略。Web 接收与异步云端存储暂不进入主线；
-若新增，先设计端到端加密、授权范围、有效期、撤销、下载次数、校验和服务端清理。
+- [src/transfer.rs](https://github.com/bruceblink/roamsend/blob/2a050cf6dfde11746c296f049b369288ab31b37d/src/transfer.rs) 与 transfer_tests.rs：优先迁移公开 API 适配和现有契约测试。保留 sendmer = 0.13.0、manifest、persistent-recovery，除非另一个经过门禁的正式依赖升级 PR 完成。发送返回 SendHandle，接收结果同时捕获 terminal event；现有 try_send + unbounded channel 需要在解耦阶段检查过载边界，不得丢失协议序号。应用不直接操作 iroh-blobs 传输或 sendmer 私有存储；现存直接依赖逐一审计后才移除。
+- [src/app.rs](https://github.com/bruceblink/roamsend/blob/2a050cf6dfde11746c296f049b369288ab31b37d/src/app.rs)、app_model.rs、app_events.rs、app_event_order.rs、app_transfer.rs、app_send_lifecycle.rs、app_actions.rs：提取生命周期、事件验证、错误、历史与命令能力。现有 AlterSendmeApp 同时持有 GPUI Entity/FocusHandle、NSH state、传输句柄与偏好；这是真实耦合点。重写 UI 持有方式，不机械迁移旧字段。保留 event-order 测试，新增无 GUI reducer/effect 测试。
+- [src/app_persistence.rs](https://github.com/bruceblink/roamsend/blob/2a050cf6dfde11746c296f049b369288ab31b37d/src/app_persistence.rs)、app_profile.rs、recovery.rs、app_diagnostics.rs、locale.rs、locales/、updater.rs、app_ticket_file.rs：复用数据含义、格式、序号和兼容 fixture；将阻塞文件 I/O 与 OS 路径解析移出 UI。恢复展示摘要不是 sendmer 核心校验凭据。更新检查与签名验证独立于 GUI 组件。
+- [src/lib.rs](https://github.com/bruceblink/roamsend/blob/2a050cf6dfde11746c296f049b369288ab31b37d/src/lib.rs)、app_nsh.rs、app_nsh_preferences.rs、nsh_bridge.rs、nsh_ui*.rs、app_input.rs、app_window_view.rs：重写 Rune composition、导航、输入、主题与事件绑定。将 NSH 字符串 action 和 JSON 快照转换成类型化命令/投影；不暴露任意 host command。保留旧 fixture 与等价行为测试，不继续绑定 NSH 测试引擎。旧代码在迁移期只用于回归基线，R14 移除。
+- prototypes/native-transfer-workspace/、design-qa.md、docs/desktop-acceptance.md、docs/weak-network-acceptance.md、scripts/：保留真实验收断言与历史证据；按 Rune 无障碍节点和原生宿主改造驱动，不用坐标点击、跳过失败断言或模拟网络替代既有真实传输测试。
 
-### P6 正式发布与长期维护
+### 9.5 数据流、并发和生命周期契约
 
-依赖：P5 退出。完善五目标发行矩阵、安装包签名、minisign、Sigstore、SBOM、provenance、
-SHA-256、升级回滚与长期稳定性。包名、内部二进制、应用标识及更新清单保持兼容并可核对。
-relay 的握手/首帧期限、每源并发、消息大小、配额与回收属于核心或 relay 维护边界，
-客户端不重复实现；诊断只记录必要连接摘要、资源计数和不含内容/票据的统计。
-不擅自发布版本或修改保护配置。
+状态所有权：一个应用控制器串行处理 Command、经过校验的事件、异步结果和平台生命周期消息；
+状态机为显式 enum + reducer + effects。版本化只读 ViewState 向 Rune 发布，Rune 主线程拥有 UI-local
+焦点、编辑器、浮层、滚动和导航状态。领域状态不复制到各页面。Tokio worker 拥有 I/O、SendHandle、
+接收 cancellation、JoinHandle/cleanup completion 等资源，Rune 不阻塞等待网络、磁盘、锁或 shutdown。
+窗口关闭不等于 transfer 终态；默认显式停止并等待清理，平台后台策略由能力与用户意图决定。
 
-## 9.5 版本安排与进入条件
+```text
+Rune / platform input -> typed Command -> controller + reducer
+                                           -> bounded effects -> Tokio / sendmer
+sendmer ordered events -> validation -> lifecycle projection -> ViewState
+operation result + cleanup acknowledgement -> controller -> terminal state
+ViewState -> latest immutable snapshot / wake -> Rune UI / LiveText
+```
 
-历史版本号不变。以下仅为目标版本系列，不承诺发布日期或授权发布；P0–P6 的顺序优先于版本号。
-每个独立版本候选只推进一个当前阶段；同一版本系列可包含按顺序验收的多个候选。
+- 命令含 request ID、session generation、所需能力；chooser、更新和持久化完成消息关联原始请求。重复开始、忙碌时修改路径/票据/资源策略、退出期间新指令由控制器拒绝，不依赖 UI 禁用。R3–R6 保留一次活动传输策略。多任务仅在 R9 的独立切片实现，须有独立生命周期、资源准入和公平性证据。
+- 原始 TransferEvent 必须按 generation、role、session、schema、sequence 校验后投影。异常 schema、乱序、重复和缺口触发显式契约错误并停止接受本次流。核心回调不得阻塞 UI，不得静默丢弃事件。当前回调是同步非阻塞接口：R3 先建立有界缓冲、可检测 overflow 的粘滞故障信号及取消/资源清理通道；如果 sendmer 现行事件契约不能安全实现有界无损交付，先由 sendmer 发布支持的流控契约，禁止在原始序号流上合并 progress。故障/停止信号和终态不与 progress 争抢容量。
+- 仅在原始事件通过校验后，合并 progress 投影。初始 UI 刷新上限建议 10 Hz（R5 实测后冻结），终态、错误、连接状态和可交互能力即时发布；无变化时不持续请求帧。Live/LiveText 仅更新视觉数值，不能控制传输。虚拟化长历史，不把所有文件名留在 UI。
+- lifecycle 与 cleanup 双门禁：Idle → Preparing/Connecting → Sharing/Transferring → Exporting/Finalizing → terminal；Stopping 表示正在释放资源。Completed/Failed/Cancelled/Expired 明确区分，资源未释放时仍禁止重入。sender 的一次 peer 传输完成不等于停止共享；SendHandle 与其 status 仍决定共享生命周期。接收成功、用户取消、终态事件和 future 返回可能竞争，原子提交成功优先；取消请求不伪造结果，失败仅按结构化契约展示；迟到事件只可补充同 session 安全元数据，不覆盖已结算状态。每次 attempt 只有一条历史终态。
+- 停止流程：拒绝新命令 → 请求停止 sender / 优雅取消 receiver → 等待结果和核心 cleanup → 释放文件授权/暂存/任务 → 原子提交必要状态 → 通知 UI 可退出。超时报告 cleanup pending/failed，不显示已经关闭；不提前删除 core 使用的文件，不用 abort 掩盖已提交结果。移动端 OS 强杀没有清理回调保证，启动时检查安全、已识别、非活动的暂存项，不猜测会话仍可继续。
+- 票据是 bearer capability。UTF-8 16,384 字节上限；16,385 字节拒绝并保留此前接受值，正确处理 UTF-16 selection、IME 和非 BMP；不静默截断。发送票据和接收输入独立。默认无自动 clipboard 写入；仅用户授权导入/导出，禁止在日志、crash report、history、headless tree 或自动截图中暴露真实 ticket。
+- 现有上传限制、receiver limit、session lifetime、TM1、缓存 TTL（1/7/30 日，默认 7 日）、prune active/unknown/unexpired 保留不变。缓存由核心维护，恢复与重试必须绑定同一合法 ticket/内容/目的地；不能承诺永久跨设备续传。禁止在客户端实现第二套 QUIC、PAKE、manifest、hash 或限速器。
 
-| 目标系列 | 顺序 | 进入下一阶段的条件 |
-| --- | --- | --- |
-| `v0.8.x` | P0 后 P1 | 完整桌面验收后才能推进恢复；弱网、最终摘要和恢复证据通过后进入 P2 |
-| `v0.9.x` | P2 | 发现边界、真实局域网和 relay 回退验收通过 |
-| `v0.10.x` | P3 | 威胁模型、安全回归和密钥迁移通过审查 |
-| `v0.11.x` | P4 | 三平台真实窗口及新增功能通过 |
-| `v1.0.x` | P5 后 P6 | 移动端/CLI 适用验收后完成发行稳定性、兼容矩阵、升级回滚与长期传输验证 |
+### 9.6 平台文件与移动生命周期设计
 
-跨阶段功能先冻结接口、状态迁移、错误码、日志字段和回退边界。核心新能力仅在 sendmer
-正式版本可从 crates.io 解析后升级依赖。
+核心应用命令使用经授权的 SourceSelection/DestinationSelection（设计名称），而非假定所有资源均为 PathBuf。
+平台 adapter 负责授权、稳定资源身份、可读/可写能力、打开与释放。transfer adapter 仍按 sendmer 0.13.0 的已发布 PathBuf/receive options 契约工作。目录、多个文件以及受限 provider 不得伪装为已支持。
+
+- 桌面：系统文件/目录选择、拖放、剪贴板、reveal、权限和路径冲突。保留用户实际选择，不自动跟随不受信符号链接或将外部路径映射为可写目标。验证 Windows UNC/长路径、Linux portal/Wayland/X11、macOS security scope/Retina/多屏，权限失效与用户取消单独处理。
+- iOS：文档/照片选择、security-scoped access、sandbox、分享入口与通知；以有明确 lifetime 的 handle/lease 或用户同意的暂存副本作为来源。不得在 scope 已释放后依赖原始路径。iOS share extension、App Group、后台任务须分别设计和真机验证。不得为保持 socket 活跃滥用后台模式；系统挂起或杀进程时呈现真实中断，恢复依赖有效 ticket 和已验证缓存。
+- Android：SAF content:// 和多文档选择、photo picker、系统分享 Intent；以 FileHandle/FD 读取，不做 URI → 假路径转换。不申请全盘存储访问来规避 SAF。用户明确授权时使用可验证的 URI 持久授权；否则重启后重新选择。旋转/Activity 重建不重启传输；仅在 OS 和用户授权允许时使用适当的前台服务、通知及停止入口。
+- 初始兼容路径：若提供者只能流式读取，经容量预算、大小/权限校验与用户可见提示，复制到应用管理的唯一暂存目录，再交给 sendmer。避免未受控的全文件内存加载；实际空间不足前拒绝并安全清理；暂存读取失败不启动分享。原始来源不被修改。对大型目录、不可 seek、无已知大小或授权到期资源，如不能可靠实现则显式不支持，设计独立 sendmer 公共 API 扩展后再支持。
+- 接收路径：优先支持 app-owned 目录及经验证的授权目标。sendmer 在受控本地目录完成校验和原子导出后，再由 adapter 以明确的用户授权向 provider 导出；外部 provider 不保证原子 rename 时不得声称最终外部文件具备相同原子性。先确认冲突与可用空间，禁止覆盖，失败保留可安全恢复的本地结果、报告仅部分导出的文件并回收自己创建的可识别临时项。最终用户可见成功须包含外部导出结果和相应完整性验证。
+- OS suspend、设备锁屏、网络切换、后台执行期限、进程终止均独立建模；呈现“继续在后台”“系统已暂停/中断”“需重新授权”“可以重试”的真实能力，不能以 Rune 绘制生命周期推导传输生命周期。
+- R0/R2 验证移动构建与授权 IO；R7/R8 实现生产业务和真机端到端。iOS/Android 不是桌面完成后的 UI 移植项目。每个不支持能力必须进入限制台账，不用静态截图和模拟器替代真机结果。
+
+### 9.7 持久化、兼容、隐私与升级
+
+- 保留现有安装标识 top.likanug.alter-sendme、旧 AlterSendme 路径和 ALTER_SENDMER_PROFILE_DIR/ALTER_SENDMER_WINDOW_SIZE 隔离约定，直到专门的兼容迁移通过；不根据项目显示名擅自修改安装身份。当前公开包名称历史保持不变。新的移动端 bundle/application ID 于 R2/R13 冻结并记录，不直接复制桌面签名配置。
+- 从 src/app_profile.rs、app_persistence.rs 提取 theme、locale、preferences.json、history.json、recovery.json 与默认目录契约。读取既有字段和缺省值，拒绝未知未来 schema 的破坏性写入；旧历史 ticket 字段只读兼容并脱敏，不迁移成新持久凭据。测试缺失、损坏、未知字段、权限拒绝和空间不足。原子替换与单写者锁必须真实验证，避免 NSH 与 Rune 同时改写同一 profile；测试使用独立目录，不读真实用户文件。
+- 数据迁移为幂等、事务式、可复验；若变更格式，先保存原始备份并验证恢复。回滚旧客户端不能读取新格式时，使用独立 profile 或经过验证的兼容导出，不覆盖旧原始数据。sendmer cache 保留目录与所有权，不执行新旧客户端共用写入或清空。
+- 默认日志不写完整 ticket、私钥、原始路径、文件名/内容或设备个人信息；诊断只导出已有允许的安全摘要与必要资源计数。用户明确保存 ticket 不等于授权日志泄露。截图、headless/inspect socket、测试 evidence 使用合成数据。release 移除 devtools/inspect/hot-reload 等非必要调试能力并验证运行时不可打开；真实原生自动化在测试构建上运行。
+- 不因 Rune 提供 bundle/update 就自动改变 cargo-packager、minisign、latest.json 或更新公钥。保留包架构、签名、公钥信任、资产完整性、失败不替换、升级回滚、SBOM、Sigstore、provenance 和 SHA-256，直到 R13 的替代设计通过。移动端遵循适用系统安装/签名与分发政策；不承诺上架商店或执行未经授权发布。
+- 设备发现信息不代表身份或授权；短邀请码、PAKE、认证、撤销、会话上限等协议能力依赖 sendmer 已发布接口。新增网络/权限/密钥行为先冻结威胁模型和契约；安全要求与现行 PR 审查门禁保留。
+
+### 9.8 分阶段实施与退出门禁
+
+R0 → R1 → R2 → R3 → R4 → R5 → R6 → R7 → R8 → R9 → R10 → R11 → R12 → R13 → R14。
+每阶段可拆分小 PR，每次只推进一个未完成切片。不得把计划、模拟数据、跳过的测试或上游示例当成验收。
+任何必需平台无法验证时记为 blocked，保留当前阶段；允许修复本阶段必要的上游或工具链依赖，不跳至后续功能。
+
+#### R0 — Rune 基线冻结与可复现工程研究
+
+固定候选 SHA、依赖来源、Rust/Cargo、平台 SDK、features、Cargo.lock 和许可证，
+建立独立最小 probe（不动生产依赖）。验证 macOS clean checkout 构建、真实窗口、headless 脚本/树、UI 唤醒 + Tokio 通信；
+记录上游接口缺口、编译资源与诊断。退出：固定证据、可复跑命令和最小测试通过；证实候选 pin 可用才写正式依赖。
+如需变更 SHA，记录差异和回归后重新冻结。不得发布版本。
+具体交付包含 probe 的 Cargo.toml/Cargo.lock、可复现运行说明和 R0 验收记录。先在独立 probe root 执行 `cargo metadata --locked --format-version 1`、`cargo check --locked --all-targets`、`cargo test --locked`、`cargo run --locked`，再按固定 Rune 示例/API 增加 headless 截图与事件脚本。根据实际支持的 feature/target 记录命令；首次解析生成 lock 不加 --locked，之后所有验收使用 lock。当前 PR 不预创建虚假验收记录。
+
+#### R1 — 产品和架构契约冻结
+
+确认本节模块边界、状态/命令/效果、OS capability、文件授权、错误和数据迁移 fixture。
+清点旧代码和测试，逐项编号关联新测试；冻结可复用的原型视觉参考及旧客户端不可删除的行为矩阵。
+退出：设计 review 通过，状态竞争和文件权限用例可执行或有明确实现门禁；确认不会长期维护两套 UI。
+
+#### R2 — 五个平台最小原生宿主与权限探针
+
+同一 Rust view 在 macOS、Windows、Linux、iOS、Android 建立最小入口，不复制 UI。
+逐平台验证启动首帧和退出、输入法/剪贴板、系统文件选择、native handle 授权与释放、resize/rotation/前后台及网络权限；
+证明 Tokio runtime 与 sendmer 基础依赖可编译，使用合成 fixture 完成授权 IO 或确定真实阻塞。iOS simulator 与实际设备、Android emulator 与设备分别登记。
+退出：五平台至少真实运行初始宿主，编译/运行/授权/真机缺口分开记录；关键移动 PathBuf/URI、安全作用域和导出策略成立。
+移动真机的生产传输和后台策略保留给 R7/R8；如存在无法解决的基本能力阻塞，不进入 R3。
+
+#### R3 — UI 无关业务核心与生命周期迁移
+
+提取 core、transfer、platform ports 与 persistence，保持单活动会话。迁移现有 sendmer adapter、事件序号验证、取消与结果竞争、错误映射、配置/历史/恢复数据。
+退出：无 Rune/NSH 的 core 测试可独立编译，现有 adapter/跨进程契约全部通过；新增 generation、重复开始、终态唯一、过载故障、stop/exit cleanup、陈旧 chooser、原子写和注入故障测试。
+旧客户端如仍可构建，只作为过渡回归，不继续增加 UI 业务逻辑。
+
+#### R4 — Rune 设计系统与自适应工作区
+
+建立共享 token、主题、字体、语义组件、导航、21 locale 资源桥接；实现发送/接收/活动/设置骨架。
+真实 ViewState 渲染与事件控制；未接入功能明确禁用。保持旧批准原型作为桌面视觉基线，移动布局独立。
+退出：headless 脚本验证稳定 key、语义树、菜单/输入边界、主题/缩放；macOS 原生窗口与移动窄宽参考截图说明差异，无裁切、覆盖、无意义空白或不可达控件。
+
+#### R5 — 真实传输纵向闭环
+
+连接实际 sendmer，完成文件/目录选择、Ticket、发送/接收、进度、停止、错误/重试、导出、历史；不扩大核心协议。
+验证双真实进程、独立 profile、原始 SHA-256、目的地冲突、取消及新会话归零；测试 16,384/16,385 字节、非 BMP、空文件、目录、中文路径、重复点击、迟到事件。
+退出：至少 macOS 真实 Rune GUI + 第二真实 endpoint 完成双向流程及对应 core 契约；模拟交互不算通过。Windows/Linux 全矩阵在 R6。
+
+#### R6 — 三大桌面平台功能对等与恢复
+
+补齐设置、诊断、恢复元数据、Prune、更新接口及桌面原生行为。
+继承 P0 的 12 项真实工作流与 22 组同尺寸/同状态的原始像素比较（Windows/Linux 各一套，macOS 完整功能与 Retina 对比），相同功能改名必须有一一对应关系。新增真实权限失败、拖放、剪贴板恢复、IME、UI Automation/AT-SPI/VoiceOver、DPI、多屏与退出清理。
+继承 P1 大文件、海量小文件、TM1、持久缓存跨进程重试的基础一致性，最终弱网矩阵归 R10。
+退出：macOS/Windows/Linux 当前候选的原生功能、视觉审查和扰动前后 SHA-256 通过；Windows TM1 上游发布阻塞仍存在则不得标为通过。历史原生失败不豁免。
+
+#### R7 — iOS 生产客户端
+
+使用 R2 验证过的 host，接入共享 core/view；实现文档、照片、接收导出授权、分享入口（若支持）、生命周期、网络权限、通知和恢复策略。
+退出：真机与桌面双向文件传输、权限拒绝/取消/过期、provider 文件、目标冲突、锁屏/退后台/被杀重启、低存储、旋转、键盘和 VoiceOver 原生验证。只支持系统允许的后台策略，不以持续运行作为不实承诺。
+
+#### R8 — Android 生产客户端
+
+使用 R2 host，实现 SAF/FD、provider export、分享 Intent、必要前台服务（仅在许可条件成立时）、通知/取消/恢复、Activity 重建。
+退出：真实 Android 设备与桌面/iOS 的双向传输，权限撤销、非文件 URI、未知大小、provider 失败、进程重启、旋转、切后台、弱存储、IME/TalkBack 验证。不得使用全盘授权或路径猜测绕过系统。
+
+#### R9 — 附近设备、授权安全、邀请与体验增强
+
+承接旧 P2→P3→P4 顺序：先发现与接收确认，再认证和短码威胁模型，最后多文件/混合目录/冲突策略、
+并发任务、短文本/剪贴板、QR 与完成摘要。每子阶段冻结接口并获得必要 sendmer 正式版本才接入。
+发现数据只作候选；身份变化需确认；短 PIN 不直接当 bearer ticket；协议层安全能力不可用则保留手动 ticket。
+退出：真实局域网、跨网/relay、IPv4/IPv6、取消/拒绝/重复、越权回归与资源上限测试通过；所有功能与允许状态对应。
+
+#### R10 — 五平台互操作与真实弱网回归
+
+以五平台组成有向互操作矩阵（5×4 = 20 个跨平台方向；同平台另测），逐格记录版本、设备、路径、网络、文件集合、
+发送/接收 SHA-256、结果和清理。至少覆盖手动 ticket、TM1、直连/relay 回退，核对旧发布桌面与新 Rune 的协议兼容，不擅自变更格式。
+按[弱网验收说明](weak-network-acceptance.md)在隔离接口执行 150 ms RTT、抖动、限速、丢包、断网与组合场景；
+移动真实网络切换/前后台单列测试。最终摘要一致、目标冲突保护、恢复复用、安全清理与资源无泄漏。
+退出：每一必需格有实际证据；跨编译、同机模拟、未执行或只测 relay-disabled 不算完成。
+
+#### R11 — 性能、稳定性与资源治理
+
+测量冷/暖启动首个可交互帧、CPU/RSS、GPU/帧 P50/P95/P99、进度投影延迟、传输吞吐、尾延迟、
+缓存/暂存磁盘、队列峰值、句柄和 Tokio 任务回收、移动能耗/温升。使用 release 或明确的 perf profile，固定硬件、系统、刷新率、
+文件样本、sendmer 版本、网络条件，配对交替重复，保留所有结果。低频采样和 idle 应无周期性 UI 重绘。
+建议初始实验：各平台每组冷/暖启动至少 20 次，1 小时空闲、1 小时持续传输及 100 次取消重启；有可运行 NSH 基线时同条件 A/B。
+初始目标（尚非实测速率或正式通过阈值）：稳定 60 Hz 目标场景 P95 帧耗时不超过 16.7 ms，进度端到端 P95 ≤ 200 ms，
+控制操作 P95 ≤ 100 ms；实际刷新率、测量点、波动与例外在 R11 冻结。网络吞吐不低于对照可重复波动范围；零终态丢失、零校验失败、零持续资源增长。
+退出：固定预算经审查并通过；无对照设备如实记录，不能宣称 Rune 性能胜出。若未达到目标，保留阻塞并修复或经明确设计审查调整目标，不静默放宽。
+
+#### R12 — 无障碍、国际化和交互打磨
+
+完成 21 locale 缺失键检查、RTL/长翻译、CJK/非 BMP、系统字体缩放、对比度、键盘/焦点与触摸路径。
+真实辅助技术操作关键路径，验证隐私字段不会被误读/记录。补充多屏 Retina、分数 DPI、窄窗口和移动 safe area。
+退出：所有支持平台核心路径可完成，无阻断或裁切，截图/录屏/语义树与实机日志绑定候选提交；不替换已通过视觉的原型以掩盖回归。
+
+#### R13 — 五平台发行与升级演练
+
+桌面 macOS Apple Silicon、Windows x64/ARM64、Linux amd64/ARM64 保留原有安装/签名/更新兼容。
+iOS 和 Android 明确支持版本/架构、签名、安装、卸载、升级、回滚和权限声明；真实设备安装并验证数据迁移。
+核对 bundle identity、二进制架构、minisign、SHA-256、SBOM、Sigstore、provenance、更新签名失败不替换及调试功能关闭。
+退出：所有适用 release rehearsal 证据通过，不创建正式 tag、不上传新 release，等待实际发布授权。
+
+#### R14 — 正式切换与旧依赖清理
+
+确认 R0–R13 全部适用门禁通过，无 unresolved blocker；移除 NSH、GPUI Kit、GPUI 直接和传递依赖、旧 UI 源码、
+旧组件测试入口及无用 compatibility bridge；保持产品、安装与数据兼容。检查各目标 cargo tree/lock，无残留 NSH/GPUI runtime。
+记录旧版本可回退边界、恢复方法、已知 OS 限制与长期升级策略，保留历史证据和 Git 对照。退出：最终候选五平台构建与对应原生回归、
+代码审查、CI、发行演练完整通过；经授权后再发布。后续新增功能进入同一主线，不恢复两套 GUI。
+
+旧要求映射：P0 → R3–R6、R12、R13；P1 → R3、R5–R6、R10、R11；P2/P3/P4 → R9；
+P5 移动端 → R2、R7、R8、R10、R12，原拟 CLI/headless 产品独立评估，当前 headless 仅作测试；
+P6 → R10–R14。此前提出的 v0.8.x–v1.0.x 预排不再约束 Rune 重构，已发布版本不改动；新版本号和正式发布在 R13/R14 决定。
+
+### 9.9 验收证据、风险与停止条件
+
+每个 PR 记录 base/head/tree、固定 Rune rev 和 sendmer 版本、工具链/SDK、target、硬件/OS、执行命令、
+fixture SHA-256、测试类别、case IDs、通过/失败/阻塞/未执行数量、原始日志和截图路径、已知限制、审查状态。
+阶段状态仅接受 planned/in-progress/blocked/accepted；accepted 要求当前 head 的全部适用门禁通过，
+不能引用 unrelated head 或旧基线冒充。静态分析、core test、headless、模拟器、真机、真实 GUI、真实网络和发行演练分别记录。
+
+- 框架快速演进：固定 pin 与 feature，干净构建与独立升级；上游 API/平台缺口有最小复现，不能靠无限期本地 fork 掩盖。
+- 移动文件授权：R2 提前证明能力；受限 provider 无法保持安全/完整性时不启用对应功能，必要时先推进 sendmer 公共契约。
+- 状态与异步竞态：reducer/事件 validator/cleanup 测试；原始事件 overflow 安全失败，拒绝重复或过期命令。
+- 数据兼容：以旧 schema fixture、隔离 profile 和 rollback 证明，禁止并发双写、旧数据无备份覆盖。
+- 性能：记录具体对照和渲染路径；不依据技术宣传推断实测优势。
+- 质量/发布：CI 红灯、缺少实机、签名或审查失败、未正式发布核心能力时停止；保持当前稳定版本，修复后复跑，不 bypass。
 
 ## 10. 质量门禁与发布顺序
 
@@ -499,15 +640,15 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 ```
 
-受影响界面必须增加 Windows 默认/最小窗口截图验收；打包变更还需运行 portable 与相应原生
-packager rehearsal。版本 tag 只能指向全部门禁通过的提交。
+受影响界面必须增加适用平台的原生截图和交互验收；Windows 保留默认/最小窗口截图。打包变更还需运行 portable 与相应原生
+packager rehearsal。版本 tag 只能指向全部门禁通过的提交。Rune 重构期间根据阶段维护独立 core 与平台 probe 的 locked 检查；不可用的原生环境、未执行的设备测试或上游 CI 不代表通过。不得降低现有门禁来取得绿色 CI。
 
 PR 自动推进规则（2026-12-04，维护者明确授权）：
 
 - 每个独立变更在独立分支完成本地验证后提交并推送，创建或更新 PR，启动普通 Codex Code Review。
 - 常规 PR 的 Codex Security Review 默认按明确授权执行，不自动扩大到其他工作。当前持续研发任务已有维护者明确要求核对代码和安全审查，因此该任务对当前 head 执行并核对两类审查；既有安全测试、权限边界、协议及恢复安全要求保持不变。
 - 核对 PR 当前 head、对应 CI 结果和审查线程；修复未解决问题后对新 head 重新验证。
-- 对涉及 UI 的变更，必须检查真实原生交互、对应原始尺寸截图和视觉差异，不能以静态截图或编译通过代替验收。保留 Windows/Linux 各 12 项原生用例和各 22 组截图的完整覆盖；macOS 与其他平台缺口按 P0 补齐。
+- 对涉及 UI 的变更，必须检查真实原生交互、对应原始尺寸截图和视觉差异，不能以静态截图或编译通过代替验收。保留 Windows/Linux 各 12 项原生用例和各 22 组截图的完整覆盖；macOS 与其他平台缺口按 R6、R7、R8、R12 补齐。
 - 变更范围内的门禁全部通过、普通代码审查（以及维护者明确要求的专项审查）完成且无未解决的阻塞问题后，使用当前 head SHA 校验并自动合并，无需再次向维护者请求确认。合并后核对 main 的实际 SHA 和 tree，删除确认已合并的源分支，再同步主线，按本文件第 9 节顺序继续下一项。
 - CI 失败、必需的审查未完成、必需的证据缺失、分支冲突或权限不足时保留未合并状态，优先自主修复。不得绕过门禁、伪造验收、强制推送主线或未经授权发布版本。
 - 对合并、验收和后续进展提供可核验的提交、PR、CI 及截图证据。维护者的本次授权不改变协议、恢复安全或版本发布边界。
@@ -516,13 +657,13 @@ PR 自动推进规则（2026-12-04，维护者明确授权）：
 
 1. sendmer 完成功能、契约、测试、文档和版本提交。
 2. sendmer 发布 crate 与 GitHub Release，并确认 crates.io 可解析。
-3. AlterSendmer 使用正式版本号升级，完成适配、contract tests、三平台 CI 和视觉验收。
-4. 发布 AlterSendmer；不得使用本地 path 或 Git revision 绕过顺序。
+3. RoamSend 使用 sendmer 的正式版本号升级，完成适配、contract tests、适用平台 CI 和原生验收。
+4. 在明确授权且候选全部门禁通过后发布 RoamSend；不得使用 sendmer 本地 path 或 Git revision 绕过顺序。Rune 固定 Git revision 的规则与 sendmer 发布顺序独立。
 
 ## 11. 文档维护规则
 
 - 本文件是 RoamSend 架构、UI 规范、版本矩阵和现行线性开发计划的唯一主线来源。
 - README 只保留用户能力、安装、开发入口和公开边界；`MIGRATION.md` 只记录旧 Tauri 客户端迁移。 `design-qa.md` 只记录原型与视觉验收证据；`desktop-acceptance.md` 是真实原生功能验收台账；`weak-network-acceptance.md` 是弱网与恢复证据；CHANGELOG 仅记录版本变更。
-- 每次 sendmer 或 AlterSendmer 发布后同步更新第 2、8、9 节，并核对 sendmer 依赖版本。
+- 每次 sendmer 或 RoamSend 发布后同步更新第 2、8、9 节，并核对 sendmer 依赖版本。第 9 节维护唯一现行 R0–R14 顺序，不另建平行路线。历史记录不能改写为新验收。
 - 不再新增按单个功能拆分的长期设计文档；复杂功能先在本文件中冻结边界，再在代码/PR 中记录
   实施细节，避免形成多个互相漂移的“当前计划”。
