@@ -66,7 +66,10 @@ The project is a long-term personal project without a fixed delivery deadline. T
 preserve the sendmer protocol and recovery contracts, separate application logic from UI, validate
 mobile file authorization early, and retire NSH/GPUI after equivalent native behavior is verified.
 The [mainline design and R0–R14 development plan](docs/MAINLINE.md)
-is the authoritative development sequence; the existing desktop client is the migration reference.
+is the authoritative development sequence. The existing [approved UI prototype](prototypes/native-transfer-workspace/)
+remains the visual and interaction reference for the Rune implementation on desktop and mobile widths.
+The migration changes the framework, not the approved design. Platform and real transfer behavior
+exceptions require documented review; the prototype files remain unchanged.
 
 The development plan includes nearby device discovery and receive confirmation inspired by
 LocalSend, and short invitation codes for remote transfers inspired by croc.

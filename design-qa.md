@@ -9,6 +9,20 @@ UI style as meeting the prototype design. The macOS capture shows the running NS
 The acceptance record tracks platform coverage and workflow results. The mainline plan tracks
 development work. [Desktop acceptance](docs/desktop-acceptance.md) · [Mainline plan](docs/MAINLINE.md)
 
+## 2026-12-20 Rune migration design reference
+
+The maintainer requires the new Rune UI to match the existing approved prototype, including its
+mobile-width responsive layout. The three original design files and their SHA-256 values below
+remain frozen. The [mainline plan](docs/MAINLINE.md) defines the migration and its acceptance gates.
+The 2026-12-06 approval and previous NSH captures are historical evidence, not Rune acceptance.
+Rune candidates must be captured as native applications at the same client-area size, scale, theme,
+locale and comparable real state; use the existing 22-pair desktop matrix and add the existing
+390 × 844 mobile-width three-page, two-theme matrix on iOS and Android. Check the original 640/900
+logical-width responsive breakpoints on both sides. Document OS chrome, safe-area, text rasterization,
+accessibility and real-transfer state differences; never resize or mask to hide design discrepancies.
+Changes to approved design require maintainer approval. No Rune screenshot or runtime result is
+claimed by this documentation update.
+
 ## 2026-12-06 mainline evidence alignment
 
 The maintainer's design approval is retained; it is not a waiver of native workflow or
@@ -34,7 +48,8 @@ resize or mask images, or infer acceptance from pixel metrics alone.
 - Client sizes: 1024 × 720, 760 × 560, and 1440 × 1024. The first two are required desktop sizes.
 - Reference inventory: 18 static screenshots and four functional states, with viewport, DOM bounds, style values, SHA-256 hashes,
   browser version, and page-error checks in `reference-index.json`.
-- Native screenshots must come from the real NSH/GPUI application. They use measured client
+- Historical baseline screenshots come from the real NSH/GPUI application; Rune acceptance
+  requires the actual native Rune candidate. Both use measured client
   pixels, matching locale/theme/page, and a settled frame. No image may be resized to fit.
 - Each pair produces an unscaled side-by-side image, a 50% overlay, and an amplified difference.
   The comparison script records `rescaled=false` and `masked_pixels=0`.
