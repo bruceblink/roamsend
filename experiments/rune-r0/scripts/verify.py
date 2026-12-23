@@ -2,6 +2,8 @@
 """Fail closed on missing probe evidence; never classify headless as native."""
 import hashlib
 import json
+import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -16,10 +18,17 @@ RUNE_REV = "080b6271e3f0d3e15b2d7c0a718265217a6a8084"
 COMPONENTS_URL = "https://github.com/bruceblink/rune-components.git"
 COMPONENTS_REV = "bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2"
 
-def run(name, command, timeout=60, separate_stderr=False):
+def run(name, command, timeout=60, separate_stderr=False, extra_env=None):
     log = EVIDENCE / (name + ".log")
     try:
-        p = subprocess.run([str(x) for x in command], cwd=ROOT,
+        environment = os.environ.copy()
+        if extra_env:
+            for key, value in extra_env.items():
+                if value is None:
+                    environment.pop(key, None)
+                else:
+                    environment[key] = value
+        p = subprocess.run([str(x) for x in command], cwd=ROOT, env=environment,
                            stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT,
                            text=True, timeout=timeout)
@@ -77,7 +86,7 @@ def read_png(path):
     data = path.read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", path
     assert data[12:16] == b"IHDR", path
-    assert struct.unpack(">II", data[16:24]) == (560, 320), path
+    assert struct.unpack(">II", data[16:24]) == (560, 360), path
     return hashlib.sha256(data).hexdigest()
 
 def verify_text_inputs(snapshot):
@@ -111,6 +120,80 @@ def verify_text_inputs(snapshot):
         }
     return result
 
+def verify_progress(snapshot, locale, expected_state, expected_value, expected_fraction):
+    elements = snapshot.get("elements", [])
+    progress_element = next(
+        (node for node in elements if node.get("key") == "probe-progress"), None
+    )
+    assert progress_element is not None, "missing visible shared Progress element"
+    assert progress_element.get("role") == "progressbar", progress_element
+    accessible = list(nodes(snapshot.get("accessibility", {})))
+    progress = next(
+        (node for node in accessible if node.get("key") == "probe-progress"), None
+    )
+    assert progress is not None, "missing Progress accessibility node"
+    expected_label = "Synthetic progress" if locale == "en" else "合成进度"
+    expected_button = "Advance progress" if locale == "en" else "切换进度"
+    expected_help = (
+        "Advance only the local synthetic progress example."
+        if locale == "en" else "仅切换本地合成进度示例。"
+    )
+    expected_language = "en" if locale == "en" else "zh-Hans"
+    assert progress.get("role") == "progress-indicator", progress
+    assert progress.get("name") == expected_label, progress
+    assert progress.get("value") == expected_value, progress
+    assert progress.get("language") == expected_language, progress
+    assert not {"click", "focus", "set-value"} & set(progress.get("actions", [])), progress
+    if expected_fraction is None:
+        assert "range" not in progress, progress
+    else:
+        value_range = progress.get("range")
+        assert isinstance(value_range, list) and len(value_range) >= 3, progress
+        assert math.isclose(value_range[0], expected_fraction, abs_tol=1e-9), progress
+        assert value_range[1:3] == [0.0, 1.0], progress
+
+    button = next(
+        (node for node in accessible if node.get("key") == "probe-progress-advance"), None
+    )
+    assert button is not None, "missing progress advance accessibility control"
+    assert button.get("role") == "button", button
+    assert button.get("name") == expected_button, button
+    assert button.get("description") == expected_help, button
+    assert button.get("language") == expected_language, button
+    assert {"click", "focus"} <= set(button.get("actions", [])), button
+
+    fixture = next(
+        (node for node in elements if node.get("key") == "probe-progress-fixture"), None
+    )
+    assert fixture is not None, "missing stable progress fixture row"
+    visible_value = any(
+        node.get("text") == expected_value
+        and str(node.get("path", "")).startswith(progress_element.get("path", "") + "/")
+        for node in elements
+    )
+    assert visible_value, (expected_value, progress_element)
+
+    for node in elements:
+        rect = node.get("rect")
+        if isinstance(rect, list) and len(rect) == 4:
+            x, y, width, height = rect
+            assert x >= 0 and y >= 0 and x + width <= 560 and y + height <= 360, node
+    for node in (fixture, progress_element):
+        bounds = node.get("bounds") or node.get("rect")
+        assert isinstance(bounds, list) and len(bounds) == 4, node
+        x, y, width, height = bounds
+        assert x >= 0 and y >= 0 and x + width <= 560 and y + height <= 360, node
+        assert x >= 16 and x + width <= 544, node
+
+    return {
+        "locale": locale,
+        "state": expected_state,
+        "name": progress["name"],
+        "value": progress["value"],
+        "range": progress.get("range"),
+        "button": button["name"],
+    }
+
 def headless():
     verify_locked_sources()
     evidence = {}
@@ -122,8 +205,9 @@ def headless():
         snap, tree = EVIDENCE / (name + ".png"), EVIDENCE / (name + ".json")
         snap.unlink(missing_ok=True)
         tree.unlink(missing_ok=True)
-        run(name, [BINARY, "--size", "560x320", "--scale", "1",
-                   "--snap", snap, "--tree", tree, *args])
+        run(name, [BINARY, "--size", "560x360", "--scale", "1",
+                   "--snap", snap, "--tree", tree, *args],
+            extra_env={"ROAMSEND_R0_LOCALE": None})
         snapshot = json.loads(tree.read_text(encoding="utf-8"))
         tree_nodes = list(snapshot.get("elements", []))
         keyset = {node["key"] for node in tree_nodes if isinstance(node.get("key"), str)}
@@ -137,6 +221,7 @@ def headless():
         assert accessible_toggle.get("role") == "switch", accessible_toggle
         assert ("checked" in accessible_toggle.get("states", [])) == (name == "toggled"), accessible_toggle
         text_inputs = verify_text_inputs(snapshot)
+        progress = verify_progress(snapshot, "en", "unknown", "Waiting", None)
         state_nodes = [node for node in tree_nodes
                        if node.get("key") in {expected, inactive}]
         active_keys = {node["key"] for node in state_nodes if not node.get("inert", False)}
@@ -161,8 +246,43 @@ def headless():
         evidence[name] = {"png_sha256": read_png(snap),
                           "tree_sha256": hashlib.sha256(tree.read_bytes()).hexdigest(),
                           "worker_notice_label": status["label"],
-                          "text_inputs": text_inputs}
+                          "text_inputs": text_inputs,
+                          "progress": progress}
     assert evidence["initial"]["png_sha256"] != evidence["toggled"]["png_sha256"]
+
+    progress_stages = [
+        ("unknown", "Waiting", "等待进度", None),
+        ("measured_zero", "0 / 100", "0 / 100", 0.0),
+        ("measured_partial", "37 / 100", "37 / 100", 0.37),
+        ("awaiting_verification", "Awaiting verification", "等待验证", 1.0),
+        ("verified", "Verified", "已验证", 1.0),
+        ("reset_unknown", "Waiting", "等待进度", None),
+    ]
+    cycle_evidence = {}
+    for locale, env in (("en", {}), ("zh-Hans", {"ROAMSEND_R0_LOCALE": "zh-Hans"})):
+        snapshots = []
+        for index, (state, english, chinese, fraction) in enumerate(progress_stages):
+            key = f"{locale}-{state}"
+            snap, tree = EVIDENCE / f"progress-{key}.png", EVIDENCE / f"progress-{key}.json"
+            snap.unlink(missing_ok=True)
+            tree.unlink(missing_ok=True)
+            args = [] if index == 0 else [
+                "--script", ROOT / "scripts/progress-cycle.json",
+                "--at", f"{0.25 + (index - 1) * 0.24:.2f}",
+            ]
+            run(key, [BINARY, "--size", "560x360", "--scale", "1",
+                      "--snap", snap, "--tree", tree, *args],
+                extra_env=env or {"ROAMSEND_R0_LOCALE": None})
+            snapshot = json.loads(tree.read_text(encoding="utf-8"))
+            expected_value = english if locale == "en" else chinese
+            progress = verify_progress(snapshot, locale, state, expected_value, fraction)
+            snapshots.append({
+                **progress,
+                "png_sha256": read_png(snap),
+                "tree_sha256": hashlib.sha256(tree.read_bytes()).hexdigest(),
+            })
+        cycle_evidence[locale] = snapshots
+    evidence["progress_cycles"] = cycle_evidence
     (EVIDENCE / "headless-result.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
 def native():

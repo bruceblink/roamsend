@@ -6,15 +6,21 @@ RoamSend 原名 AlterSendmer。项目面向桌面和移动设备，使用 Native
 
 ## Rune R0 隔离实验记录（2026-12-24）
 
-`main` 上的隔离实验只验证 Rune Components Notice、真实 Tokio worker 唤醒和合成结果展示。
-它不修改现有 NSH 客户端、已批准原型、生产 manifest 或当前 P0 生产范围，也不连接 sendmer。
+提交 `c31c9e8` 的初始隔离实验只验证 Rune Components Notice、真实 Tokio worker 唤醒和合成结果展示。
+后续主线切片增加了合成 TextInput 和 Progress 的组件探针。它们不修改现有 NSH 客户端、已批准原型、生产 manifest 或当前 P0 生产范围，也不连接 sendmer。
 PR #9 是设计讨论参考，PR #10 只记录此前的开发来源；本实验不依赖这两个分支，也不引入 PR #9 的其他计划。
+
+独立的 Progress 后续切片用共享组件展示 Unknown、已测 0/100、37/100、100/100 待验证、显式 Verified 和重置为 Unknown。
+操作者通过固定按钮推进本地合成状态。该按钮不连接 Tokio worker、传输、网络、ticket 或授权流程。
+`ROAMSEND_R0_LOCALE=zh-Hans` 只切换 Progress 的简体中文名称、值、按钮说明和语言标记；默认显示英文。
+其他现有 R0 控件仍使用原英文。R0 headless 验证器分别检查两种语言的完整状态序列、可访问性角色、数值、范围和 560 × 360 边界。
+headless 结果不能替代双语真实窗口验收；真实窗口记录应链接具体二进制和交互证据。
 
 该实验先在 macOS ARM64、Rust/Cargo 1.99.1 的干净检出中通过 fmt、锁定 metadata/tree、check、4 项测试、
 严格 Clippy、build、headless 和 Metal native 检查；恢复到 `main` 后，本地复跑结果和锁、二进制及验收日志哈希
 一致。临时 Cargo wrapper 的回归检查确认，stderr 锁等待诊断会保留在日志中，metadata stdout 仍可解析。
-本次未核验托管 workflow 结果；生产客户端接入、其他平台与设备验收也未完成。因此 R0 探针的本地检查已通过，
-但整体 R0 和产品迁移仍未完成。详情见
+此前 Notice 和 TextInput 切片的本地检查已通过。Progress 后续切片通过本地 Cargo 与双语 headless 检查，也通过 macOS 双语真实窗口交互和两个本机 native smoke 运行。
+本次未核验托管 workflow 结果。生产客户端接入、其他平台与设备验收也未完成。因此整体 R0 和产品迁移仍未完成。详情见
 [R0 实验记录](../experiments/rune-r0/README.md)。
 
 ## 1.1 2026-11-27 核心简化迁移边界

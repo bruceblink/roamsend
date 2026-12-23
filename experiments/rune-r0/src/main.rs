@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod progress_fixture;
+
 use rune::{App, AppSpec, Cx, El, TextEdit, Tx, col, el, text};
 use std::{
     sync::{
@@ -22,22 +24,36 @@ enum WorkerStatus {
 
 struct State {
     toggled: bool,
+    progress_locale: rune_components::Locale,
     worker: WorkerStatus,
     editable: TextEdit,
     read_only: TextEdit,
     disabled: TextEdit,
+    progress: progress_fixture::Stage,
     completion: Option<Receiver<Result<u64, String>>>,
     quit_after: Option<Instant>,
 }
 
 impl Default for State {
     fn default() -> Self {
+        let progress_locale = match std::env::var("ROAMSEND_R0_LOCALE").as_deref() {
+            Ok("zh-Hans") => rune_components::Locale::ZhHans,
+            _ => rune_components::Locale::En,
+        };
+        Self::with_progress_locale(progress_locale)
+    }
+}
+
+impl State {
+    fn with_progress_locale(progress_locale: rune_components::Locale) -> Self {
         Self {
             toggled: false,
+            progress_locale,
             worker: WorkerStatus::Pending,
             editable: TextEdit::default(),
             read_only: TextEdit::new("fixed local sample"),
             disabled: TextEdit::new("unavailable local sample"),
+            progress: progress_fixture::Stage::default(),
             completion: None,
             quit_after: None,
         }
@@ -93,6 +109,28 @@ fn read_only_text(state: &mut State) -> &mut TextEdit {
 
 fn disabled_text(state: &mut State) -> &mut TextEdit {
     &mut state.disabled
+}
+
+fn probe_switch(state: &State) -> El {
+    let theme = rune::tok::theme(true);
+    el().key("probe-toggle")
+        .role("switch")
+        .label("Probe toggle")
+        .checked(state.toggled)
+        .focusable(true)
+        .size(160.0, 40.0)
+        .radius(8.0)
+        .center()
+        .fill(theme.control_off)
+        .child(
+            text(if state.toggled {
+                "Toggle: on"
+            } else {
+                "Toggle: off"
+            })
+            .color(theme.text),
+        )
+        .on_press(|state: &mut State| state.toggled = !state.toggled)
 }
 
 fn drain_completion(state: &mut State) -> bool {
@@ -184,6 +222,37 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         &kit,
         disabled_text,
     );
+    let (progress_label, advance_label, advance_help) =
+        progress_fixture::labels(state.progress_locale);
+    let progress = rune_components::progress_with_locale(
+        "probe-progress",
+        progress_label,
+        state.progress.state(),
+        state.progress_locale,
+        &kit,
+    )
+    .expect("synthetic progress lifecycle has valid states");
+    let advance = rune_components::button_with_presentation(
+        "probe-progress-advance",
+        advance_label,
+        rune_components::ButtonState::new(true),
+        rune_components::ButtonPresentation {
+            size: rune_components::ControlSize::Small,
+            help: Some(advance_help),
+            ..Default::default()
+        },
+        &kit,
+        |state: &mut State| state.progress = state.progress.next(),
+    )
+    .lang(state.progress_locale.tag());
+    let progress = rune::col()
+        .key("probe-progress-fixture")
+        .w(280.0)
+        .max_w_full()
+        .items_center()
+        .gap(8.0)
+        .child(advance)
+        .child(progress);
     col()
         .w_full()
         .h_full()
@@ -191,29 +260,11 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         .gap(8.0)
         .fill(theme.bg)
         .child(text("RoamSend / Rune R0 capability probe").color(theme.text))
-        .child(
-            el().key("probe-toggle")
-                .role("switch")
-                .label("Probe toggle")
-                .checked(state.toggled)
-                .focusable(true)
-                .size(160.0, 40.0)
-                .radius(8.0)
-                .center()
-                .fill(theme.control_off)
-                .child(
-                    text(if state.toggled {
-                        "Toggle: on"
-                    } else {
-                        "Toggle: off"
-                    })
-                    .color(theme.text),
-                )
-                .on_press(|state: &mut State| state.toggled = !state.toggled),
-        )
+        .child(probe_switch(state))
         .child(editable)
         .child(read_only)
         .child(disabled)
+        .child(progress)
         .child(
             el().key(if state.toggled {
                 "probe-toggle-on"
@@ -233,7 +284,7 @@ fn main() {
     App::new(AppSpec {
         setup: Some(setup),
         poll: Some(poll),
-        ..AppSpec::new("RoamSend Rune R0", (560.0, 320.0), State::default, view)
+        ..AppSpec::new("RoamSend Rune R0", (560.0, 360.0), State::default, view)
     })
     .chrome(rune::Chrome {
         full_size_content: false,
@@ -293,7 +344,7 @@ mod tests {
         let mut runtime = rune::Runtime::new(
             State::default(),
             view,
-            (560.0, 320.0),
+            (560.0, 360.0),
             rune::Env {
                 system_dark: true,
                 scale: 1.0,
@@ -332,7 +383,7 @@ mod tests {
         let mut runtime = Runtime::new(
             State::default(),
             view,
-            (560.0, 320.0),
+            (560.0, 360.0),
             Env {
                 system_dark: true,
                 scale: 1.0,
@@ -393,7 +444,7 @@ mod tests {
                 ..State::default()
             },
             view,
-            (560.0, 320.0),
+            (560.0, 360.0),
             Env {
                 system_dark: true,
                 scale: 1.0,

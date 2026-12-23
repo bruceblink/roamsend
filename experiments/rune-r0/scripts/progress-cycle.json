@@ -1,0 +1,7 @@
+[
+  {"t": 0.10, "type": "tap", "key": "probe-progress-advance"},
+  {"t": 0.34, "type": "tap", "key": "probe-progress-advance"},
+  {"t": 0.58, "type": "tap", "key": "probe-progress-advance"},
+  {"t": 0.82, "type": "tap", "key": "probe-progress-advance"},
+  {"t": 1.06, "type": "tap", "key": "probe-progress-advance"}
+]

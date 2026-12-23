@@ -1,6 +1,6 @@
 # RoamSend Rune R0 capability probe
 
-Status: **local R0 probe checks passed; full R0 acceptance is pending**. This is a standalone
+Status: **the Progress follow-up passed local checks and bilingual native-window smoke; full R0 acceptance is pending**. This is a standalone
 Cargo workspace, not a product client. It does not change the approved prototype, production
 manifest, existing client, sendmer integration, or release workflows. A separate workflow checks
 this experiment. No real file, network, ticket, or user data is used.
@@ -37,6 +37,17 @@ read-only sample text, and disabled sample text. Their stable keys are `probe-ed
 The editable field does not represent a ticket and performs no file or network action.
 No private clipboard content is used.
 
+The shared Rune Components Progress control uses the stable key `probe-progress`. Its
+separate `probe-progress-advance` button changes only local synthetic state through
+Unknown → measured 0/100 → measured 37/100 → measured 100/100 awaiting verification →
+explicitly Verified → Unknown. The measured 100/100 state remains distinct from Verified.
+This button accepts pointer and keyboard activation. It does not call the worker, transfer
+files, access a network, read a ticket, or grant authorization. English is the default.
+Setting `ROAMSEND_R0_LOCALE=zh-Hans` selects Simplified Chinese for the Progress label,
+value, button label, help and language metadata only; the other existing examples keep their
+documented English strings. The headless verifier captures each lifecycle state in both
+locales at 560 × 360 and checks the accessibility role, name, exact value and numeric range.
+
 The native smoke mode waits for Rune's native first-frame callback before publishing the
 worker completion, then requests graceful shutdown. A timeout or missing/out-of-order
 marker fails verification. The separate headless run replays a keyed tap and checks the
@@ -65,6 +76,7 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo build --locked
 cargo run --locked       # interactive native window; close normally
+ROAMSEND_R0_LOCALE=zh-Hans cargo run --locked  # Progress in Simplified Chinese
 python3 scripts/verify.py headless
 python3 scripts/verify.py native  # native desktop session required
 ```
@@ -136,6 +148,38 @@ resolution cannot pass R0.
   the JSON, retained the diagnostic in `metadata.log`, and completed headless verification.
 - After the same experiment was restored to `main`, the local checks passed again. The
   lock, binary, headless result and Metal log hashes matched the clean-checkout evidence.
+- The Progress follow-up uses the existing pinned `progress_with_locale` facade and one
+  stable `probe-progress` accessibility key. Its `probe-progress-advance` button changes only
+  local synthetic state: Unknown, measured 0/100, measured 37/100, measured 100/100 awaiting
+  verification, explicit Verified, then Unknown. The measured-complete and Verified states stay
+  distinct. English is the default. `ROAMSEND_R0_LOCALE=zh-Hans` changes only the Progress label,
+  value, button label, help and language metadata to Simplified Chinese.
+- The final Progress candidate passed `cargo fmt --check`, locked metadata and feature tree,
+  `cargo check --locked --all-targets`, `cargo test --locked` (6 passed),
+  `cargo clippy --locked --all-targets -- -D warnings`, `cargo build --locked`,
+  `python3 -m py_compile scripts/verify.py` and `python3 scripts/verify.py headless`.
+  The headless receipt retains the initial switch, TextInput and worker Notice checks, then records
+  all six Progress states in both languages. It verifies exact accessibility role, name, value,
+  language, numeric range, stable keys and visible text in the 560 × 360 viewport. The regenerated
+  `evidence/headless-result.json` SHA-256 is
+  `b1527d7cd24f888ba9dccefd2428cc84e2ce2d9d5c41689f3bc2de546fde91fd`.
+- A macOS 27.2.1 ARM64 / Apple M5 Pro Metal CUA check used the final binary with SHA-256
+  `dbb25998eb9f0c4f9474033b07188256a9050ca7bf026c6525cd7e29fd9b7794`. Separate English and
+  Simplified Chinese windows showed the complete Progress value and aligned it with the TextInput
+  column. Pointer activation moved Unknown to measured 0/100. Space advanced through measured
+  37/100, measured 100/100 awaiting verification, Verified and reset to Unknown. Native
+  accessibility reported the localized Progress role, label, value and stable identifier. The
+  interaction receipt SHA-256 is
+  `ca916ef5530cdf7a617cd14f3e422edb0c7fb8fe610f56e65a065075991cf438`; the English and Chinese
+  launch-log hashes are `db48ab3f0af367bc85e1eb157b1043d06617cf7fe3e215e5ef61cd1d0e07c8bf` and
+  `82e45a665fdff093ec7137c96f7afeab24a9804a1495941fad18ee09ccbbea16`. The macOS bridge marked
+  the Progress value settable; no native `SetValue` action was attempted. The headless Rune tree
+  advertises no Progress click, focus or `SetValue` action.
+- Separate `ROAMSEND_R0_LOCALE=en` and `ROAMSEND_R0_LOCALE=zh-Hans` runs of
+  `python3 scripts/verify.py native` passed in the same candidate. Each Metal log recorded
+  exactly one window-ready, Tokio-result, quit and shutdown marker in order. The shared native
+  smoke log SHA-256 is
+  `d015af57a756f41c80d2ff4d030a79e40764cdc80b6023987f7ff487099b0da4`.
 - The local clean-checkout probe passed. R0 remains **open / not accepted overall** until
   the new hosted workflow result and remaining R0 exit conditions are verified. Windows/Linux
   native behavior, mobile targets, real transfers, tickets and profile data were not
