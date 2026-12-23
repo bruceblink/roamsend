@@ -80,6 +80,37 @@ def read_png(path):
     assert struct.unpack(">II", data[16:24]) == (560, 320), path
     return hashlib.sha256(data).hexdigest()
 
+def verify_text_inputs(snapshot):
+    accessibility = list(nodes(snapshot.get("accessibility", {})))
+    samples = (
+        ("probe-editable", "Sample editable text", set(), {"set-value"}),
+        ("probe-readonly", "Read-only sample text", {"read-only"}, set()),
+        ("probe-disabled", "Disabled sample text", {"disabled", "read-only"}, set()),
+    )
+    result = {}
+    for key, label, expected_states, expected_actions in samples:
+        container = next((node for node in accessibility if node.get("key") == key), None)
+        assert container is not None, f"missing accessibility container {key}"
+        editor = next((node for node in nodes(container) if node.get("role") == "text-input"), None)
+        assert editor is not None, f"missing text input under {key}"
+        assert editor.get("name") == label, (key, editor.get("name"), label)
+        states = set(editor.get("states", []))
+        actions = set(editor.get("actions", []))
+        assert expected_states <= states, (key, states)
+        assert expected_actions <= actions, (key, actions)
+        assert not ("set-value" in actions and states & {"disabled", "read-only"}), (key, editor)
+        if key == "probe-readonly":
+            assert editor.get("value") == "fixed local sample", editor
+            assert "focus" in actions, editor
+        if key == "probe-disabled":
+            assert "focus" not in actions, editor
+        result[key] = {
+            "name": editor.get("name"),
+            "states": sorted(states),
+            "set_value": "set-value" in actions,
+        }
+    return result
+
 def headless():
     verify_locked_sources()
     evidence = {}
@@ -105,6 +136,7 @@ def headless():
         )
         assert accessible_toggle.get("role") == "switch", accessible_toggle
         assert ("checked" in accessible_toggle.get("states", [])) == (name == "toggled"), accessible_toggle
+        text_inputs = verify_text_inputs(snapshot)
         state_nodes = [node for node in tree_nodes
                        if node.get("key") in {expected, inactive}]
         active_keys = {node["key"] for node in state_nodes if not node.get("inert", False)}
@@ -128,7 +160,8 @@ def headless():
         assert "live-polite" in accessible_status.get("states", []), accessible_status
         evidence[name] = {"png_sha256": read_png(snap),
                           "tree_sha256": hashlib.sha256(tree.read_bytes()).hexdigest(),
-                          "worker_notice_label": status["label"]}
+                          "worker_notice_label": status["label"],
+                          "text_inputs": text_inputs}
     assert evidence["initial"]["png_sha256"] != evidence["toggled"]["png_sha256"]
     (EVIDENCE / "headless-result.json").write_text(json.dumps(evidence, indent=2) + "\n")
 

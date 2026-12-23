@@ -31,6 +31,12 @@ The worker state appears through Rune Components `notice_with_locale` under the 
 tones with the Polite announcement policy. The synthetic notice does not affect transfer
 or application state.
 
+Three synthetic local fields use Rune Components `input_with_options`: editable text,
+read-only sample text, and disabled sample text. Their stable keys are `probe-editable`,
+`probe-readonly`, and `probe-disabled`. The read-only field starts with `fixed local sample`.
+The editable field does not represent a ticket and performs no file or network action.
+No private clipboard content is used.
+
 The native smoke mode waits for Rune's native first-frame callback before publishing the
 worker completion, then requests graceful shutdown. A timeout or missing/out-of-order
 marker fails verification. The separate headless run replays a keyed tap and checks the
@@ -80,16 +86,15 @@ resolution cannot pass R0.
   unpublished `0.1.0` Git development candidate `bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2`.
   `evidence/source-graph.txt` records the four exact sources. The production manifest
   remains unchanged.
-- The candidate passed a clean-checkout run on macOS 27.2.1 ARM64 / Apple M5 Pro with Rust and
+- The initial candidate `c31c9e8` passed a clean-checkout run on macOS 27.2.1 ARM64 / Apple M5 Pro with Rust and
   Cargo 1.99.1. `cargo fmt --check`, `cargo metadata --locked --format-version 1`,
   `cargo tree --locked -e
   features`, `cargo check --locked --all-targets`, `cargo test --locked` (4 passed),
   `cargo clippy --locked --all-targets -- -D warnings`, and `cargo build --locked` passed.
 - `python3 scripts/verify.py headless` passed for the initial and scripted switch states.
-  The checks verify the switch's Rune accessibility role and checked state, one shared
-  `worker-status` node in both layout and accessibility trees, its polite live status,
-  the synthetic worker result, and distinct PNG/tree snapshots. Hashes are in
-  `evidence/headless-result.json`.
+  This `c31c9e8` check covered the switch role and checked state, the shared `worker-status`
+  key and polite live status, the synthetic worker result, and distinct PNG/tree snapshots.
+  Hashes are in `evidence/headless-result.json`.
 - `RUNE_GPU_LOG=1 python3 scripts/verify.py native` passed on the same macOS host and
   binary. The Metal-backed native window reported first frame, Tokio projection, quit,
   and shutdown markers exactly once and in order. A real-window accessibility check
@@ -99,6 +104,33 @@ resolution cannot pass R0.
 - The tested binary SHA-256 is
   `c4a90dc09d8b6773c77bde72c1d8d2303474117023525617541366645099a09a`; the lock SHA-256
   is `90b0d16297062e4c9cd5b7f2eed410d13f7ce7cb793d3a43b7365045c9900bd8`.
+- After adding the synthetic TextInput examples, the current `main` worktree passed
+  `cargo fmt --check`, `cargo check --locked --all-targets`, `cargo test --locked`
+  (5 passed), `cargo clippy --locked --all-targets -- -D warnings`, and
+  `cargo build --locked`, `python3 scripts/verify.py headless` and
+  `RUNE_GPU_LOG=1 python3 scripts/verify.py native`. The headless checks covered editable,
+  read-only and disabled field states. Their accessibility names, read-only state, value,
+  focus and `set-value` availability were checked. The updated binary SHA-256 is
+  `d3565edb7fe6f7a31c3d5c4729abafc8193e8290488ef2d8bf5bcacbeb4aeded`. After source commit,
+  repeat this set from a clean checkout.
+- The `shared_text_input_preserves_edit_read_only_and_disabled_semantics` test passed as
+  part of `cargo test --locked` (5 passed). It sends synthetic Rune IME preedit and commit
+  events to the editable field, verifies Unicode text is committed, focuses the read-only
+  field and confirms its value stays fixed, and confirms the disabled field cannot take
+  focus. This Runtime test does not verify a physical OS input method or screen-reader speech.
+- The updated binary's native window reported first frame, Tokio projection, quit and
+  shutdown in order. The Metal log SHA-256 remains
+  `d015af57a756f41c80d2ff4d030a79e40764cdc80b6023987f7ff487099b0da4`.
+- A separate CUA real-window check used the TextInput candidate binary with SHA-256
+  `d3565edb7fe6f7a31c3d5c4729abafc8193e8290488ef2d8bf5bcacbeb4aeded`. The macOS
+  Simplified Chinese input method showed `ni hao` as preedit while AX Value stayed empty.
+  Space committed `你好`. Switching to ABC and typing `abc` produced `你好abc`. On the
+  read-only `fixed local sample`, AX `SetValue`, keyboard input and paste attempts kept the
+  displayed value. The disabled sample did not receive focus. Toggling the switch preserved
+  all three field values and the worker Notice. The interaction log SHA-256 is
+  `d160c2a35f45eca883cf92c8c2b4755812fcecd266101b303b8826afc30f76e5`. Rune reported an
+  IMK mach-port wake warning during this session. The preedit and commit completed. This
+  check covers the observed window and input sequence, not other input methods or screen readers.
 - A regression check used a temporary Cargo wrapper that wrote a package-cache lock
   diagnostic to stderr while returning valid metadata JSON on stdout. The verifier parsed
   the JSON, retained the diagnostic in `metadata.log`, and completed headless verification.

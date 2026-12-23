@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use rune::{App, AppSpec, Cx, El, Tx, col, el, text};
+use rune::{App, AppSpec, Cx, El, TextEdit, Tx, col, el, text};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -20,12 +20,28 @@ enum WorkerStatus {
     Failed,
 }
 
-#[derive(Default)]
 struct State {
     toggled: bool,
     worker: WorkerStatus,
+    editable: TextEdit,
+    read_only: TextEdit,
+    disabled: TextEdit,
     completion: Option<Receiver<Result<u64, String>>>,
     quit_after: Option<Instant>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            toggled: false,
+            worker: WorkerStatus::Pending,
+            editable: TextEdit::default(),
+            read_only: TextEdit::new("fixed local sample"),
+            disabled: TextEdit::new("unavailable local sample"),
+            completion: None,
+            quit_after: None,
+        }
+    }
 }
 
 fn launch_worker(wake: impl FnOnce() + Send + 'static) -> Receiver<Result<u64, String>> {
@@ -65,6 +81,18 @@ fn launch_worker(wake: impl FnOnce() + Send + 'static) -> Receiver<Result<u64, S
 
 fn setup(state: &mut State, wake: rune::Waker) {
     state.completion = Some(launch_worker(move || wake()));
+}
+
+fn editable_text(state: &mut State) -> &mut TextEdit {
+    &mut state.editable
+}
+
+fn read_only_text(state: &mut State) -> &mut TextEdit {
+    &mut state.read_only
+}
+
+fn disabled_text(state: &mut State) -> &mut TextEdit {
+    &mut state.disabled
 }
 
 fn drain_completion(state: &mut State) -> bool {
@@ -120,11 +148,47 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
         &kit,
     )
     .expect("synthetic R0 worker status has a nonblank key and message");
+    let editable = rune_components::input_with_options(
+        "probe-editable",
+        "Sample editable text",
+        &state.editable,
+        rune_component_contracts::InputState::new(rune_component_contracts::EditMode::Editable),
+        rune_components::InputOptions {
+            placeholder: "Synthetic text only",
+            description: Some("Editable local sample. No ticket or network request."),
+        },
+        &kit,
+        editable_text,
+    );
+    let read_only = rune_components::input_with_options(
+        "probe-readonly",
+        "Read-only sample text",
+        &state.read_only,
+        rune_component_contracts::InputState::new(rune_component_contracts::EditMode::ReadOnly),
+        rune_components::InputOptions {
+            placeholder: "Read-only local sample",
+            description: Some("This example cannot be edited."),
+        },
+        &kit,
+        read_only_text,
+    );
+    let disabled = rune_components::input_with_options(
+        "probe-disabled",
+        "Disabled sample text",
+        &state.disabled,
+        rune_component_contracts::InputState::new(rune_component_contracts::EditMode::Disabled),
+        rune_components::InputOptions {
+            placeholder: "Disabled local sample",
+            description: Some("This example is not available for input."),
+        },
+        &kit,
+        disabled_text,
+    );
     col()
         .w_full()
         .h_full()
         .center()
-        .gap(16.0)
+        .gap(8.0)
         .fill(theme.bg)
         .child(text("RoamSend / Rune R0 capability probe").color(theme.text))
         .child(
@@ -147,6 +211,9 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
                 )
                 .on_press(|state: &mut State| state.toggled = !state.toggled),
         )
+        .child(editable)
+        .child(read_only)
+        .child(disabled)
         .child(
             el().key(if state.toggled {
                 "probe-toggle-on"
@@ -189,7 +256,23 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::{Env, Runtime};
+    use rune::rune_a11y::{Node, NodeId, Role, TreeUpdate};
+    use rune::{Env, Ime, Runtime};
+
+    fn text_input_node<'a>(tree: &'a TreeUpdate, parent: &Node) -> Option<(NodeId, &'a Node)> {
+        for child_id in parent.children() {
+            let Some((id, child)) = tree.nodes.iter().find(|(id, _)| id == child_id) else {
+                continue;
+            };
+            if child.role() == Role::TextInput {
+                return Some((*id, child));
+            }
+            if let Some(input) = text_input_node(tree, child) {
+                return Some(input);
+            }
+        }
+        None
+    }
 
     #[test]
     fn tokio_completion_wakes_and_projects_once() {
@@ -297,5 +380,112 @@ mod tests {
         assert!(drain_completion(&mut state));
         assert_eq!(state.worker, WorkerStatus::Failed);
         assert!(!drain_completion(&mut state));
+    }
+
+    #[test]
+    fn shared_text_input_preserves_edit_read_only_and_disabled_semantics() {
+        use rune::rune_a11y::Action;
+
+        let mut runtime = Runtime::new(
+            State {
+                read_only: TextEdit::new("fixed sample"),
+                disabled: TextEdit::new("unavailable sample"),
+                ..State::default()
+            },
+            view,
+            (560.0, 320.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        runtime.frame(0.0);
+
+        for (key, read_only, disabled) in [
+            ("probe-editable", false, false),
+            ("probe-readonly", true, false),
+            ("probe-disabled", false, true),
+        ] {
+            let tree = runtime.accessibility_tree();
+            let node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.author_id() == Some(key))
+                .map(|(_, node)| node)
+                .unwrap_or_else(|| panic!("missing TextInput container {key}"));
+            assert_eq!(node.role(), Role::Group, "{key} container");
+            let (_, editor) = text_input_node(&tree, node)
+                .unwrap_or_else(|| panic!("missing text editor under {key}"));
+            assert_eq!(editor.is_read_only(), read_only || disabled, "{key}");
+            assert_eq!(editor.is_disabled(), disabled, "{key}");
+            assert_eq!(
+                editor.supports_action(Action::SetValue),
+                !read_only && !disabled,
+                "{key} SetValue availability"
+            );
+        }
+
+        runtime.update(|_, tx| tx.focus("probe-editable", true));
+        runtime.frame(0.016);
+        runtime.ime(Ime::Preedit(
+            "ni".into(),
+            Some(("ni".len(), "ni".len())),
+            Vec::new(),
+        ));
+        runtime.frame(0.032);
+        assert!(
+            runtime.state.editable.text.is_empty(),
+            "preedit remains uncommitted"
+        );
+        runtime.ime(Ime::Commit("你好 e\u{301} 🧪".into()));
+        runtime.frame(0.048);
+        assert_eq!(runtime.state.editable.text, "你好 e\u{301} 🧪");
+
+        runtime.update(|_, tx| tx.focus("probe-readonly", true));
+        runtime.frame(0.064);
+        let tree = runtime.accessibility_tree();
+        let read_only_container = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.author_id() == Some("probe-readonly"))
+            .map(|(_, node)| node)
+            .expect("read-only input container stays in the accessibility tree");
+        let (read_only_id, read_only_editor) = text_input_node(&tree, read_only_container)
+            .expect("read-only editor stays in the accessibility tree");
+        assert_eq!(tree.focus, read_only_id, "read-only input stays focusable");
+        assert_eq!(read_only_editor.value(), Some("fixed sample"));
+        runtime.ime(Ime::Preedit(
+            "hànzì".into(),
+            Some(("hànzì".len(), "hànzì".len())),
+            Vec::new(),
+        ));
+        runtime.frame(0.080);
+        runtime.ime(Ime::Commit("汉字".into()));
+        runtime.frame(0.096);
+        assert_eq!(runtime.state.read_only.text, "fixed sample");
+        let tree = runtime.accessibility_tree();
+        let read_only_container = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.author_id() == Some("probe-readonly"))
+            .map(|(_, node)| node)
+            .expect("read-only input container remains visible");
+        let (_, read_only_editor) =
+            text_input_node(&tree, read_only_container).expect("read-only editor remains visible");
+        assert_eq!(read_only_editor.value(), Some("fixed sample"));
+
+        runtime.update(|_, tx| tx.focus("probe-disabled", true));
+        runtime.frame(0.112);
+        let tree = runtime.accessibility_tree();
+        let disabled_container = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.author_id() == Some("probe-disabled"))
+            .map(|(_, node)| node)
+            .expect("disabled input container remains visible");
+        let (disabled_id, disabled_editor) =
+            text_input_node(&tree, disabled_container).expect("disabled editor remains visible");
+        assert_ne!(tree.focus, disabled_id, "disabled input cannot take focus");
+        assert!(!disabled_editor.supports_action(Action::Focus));
     }
 }
