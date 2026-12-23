@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "roamsend-rune-r0"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+publish = false
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "75744cec4665b9e11516d1a69f31c588cdef3e9a" }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt"] }
+
+[profile.dev]
+debug = 0

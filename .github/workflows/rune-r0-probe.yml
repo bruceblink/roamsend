@@ -1,0 +1,74 @@
+name: Rune R0 probe
+
+on:
+  pull_request:
+    paths:
+      - "experiments/rune-r0/**"
+      - ".github/workflows/rune-r0-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-native:
+    name: Rune R0 (macOS native and headless)
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: experiments/rune-r0
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - name: Record clean checkout and platform provenance
+        run: |
+          test -z "$(git status --porcelain)"
+          mkdir -p evidence
+          {
+            git rev-parse HEAD
+            git rev-parse HEAD^{tree}
+            git rev-parse --show-object-format
+            sw_vers
+            uname -a
+            xcodebuild -version
+            rustc -vV
+            cargo -V
+            shasum -a 256 Cargo.toml rust-toolchain.toml scripts/toggle.json
+          } | tee evidence/environment.txt
+      - name: Resolve lock candidate if missing (not acceptance)
+        run: |
+          if ! git ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then
+            cargo generate-lockfile 2>&1 | tee evidence/lock-resolution.log
+            cp Cargo.lock evidence/Cargo.lock.candidate
+            echo "::error::Lock candidate must be reviewed, committed and verified from a clean checkout."
+            exit 1
+          fi
+      - name: Verify tracked lock
+        run: |
+          shasum -a 256 Cargo.lock | tee -a evidence/environment.txt
+          cargo metadata --locked --format-version 1 > evidence/metadata.json
+          cargo tree --locked -e features > evidence/features.txt
+      - name: Format, check, test, lint and build
+        run: |
+          cargo fmt --check
+          cargo check --locked --all-targets 2>&1 | tee evidence/check.log
+          cargo test --locked 2>&1 | tee evidence/test.log
+          cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee evidence/clippy.log
+          cargo build --locked 2>&1 | tee evidence/build.log
+      - name: Headless input and tree verification
+        run: python3 scripts/verify.py headless
+      - name: Native first frame, Tokio wake and clean shutdown
+        run: python3 scripts/verify.py native
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rune-r0-macos-evidence
+          path: experiments/rune-r0/evidence/
+          if-no-files-found: error
