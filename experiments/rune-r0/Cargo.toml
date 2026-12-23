@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "roamsend-rune-r0"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+publish = false
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune.git", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", default-features = false, features = ["accessibility", "cpu-boot", "embedded-fonts", "metal-backend", "png", "test-hooks", "tooling"] }
+rune-components = { git = "https://github.com/bruceblink/rune-components.git", rev = "bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2", version = "=0.1.0" }
+rune-component-contracts = { git = "https://github.com/bruceblink/rune-components.git", rev = "bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2", version = "=0.1.0" }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt"] }
+
+[profile.dev]
+debug = 0

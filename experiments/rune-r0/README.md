@@ -1,0 +1,110 @@
+# RoamSend Rune R0 capability probe
+
+Status: **local R0 probe checks passed; full R0 acceptance is pending**. This is a standalone
+Cargo workspace, not a product client. It does not change the approved prototype, production
+manifest, existing client, sendmer integration, or release workflows. A separate workflow checks
+this experiment. No real file, network, ticket, or user data is used.
+
+## Frozen candidate
+
+- Rune and Rune Kit Core: [anomalyco/rune @ 080b6271e3f0d3e15b2d7c0a718265217a6a8084](https://github.com/anomalyco/rune/tree/080b6271e3f0d3e15b2d7c0a718265217a6a8084), both resolved from the same canonical Git source and revision.
+- Rune Components and contracts: [unpublished 0.1.0 development candidate at bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2](https://github.com/bruceblink/rune-components/tree/bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2). The candidate is pinned from Git and is not a crates.io release or product integration.
+- Rust and Cargo: 1.99.1, as specified by the candidate Rune revision.
+- Features: the probe explicitly enables native Metal, accessibility, headless snapshots and scripts, PNG output, CPU boot, embedded fonts, and test hooks. This is a capability probe feature set, not an approved production feature set.
+- Tokio: 1.54.1 with only the `rt` feature; runs on a dedicated worker thread.
+- Target: macOS native first; Linux headless and unit checks are supplemental.
+- Existing production client remains unchanged. R4 will reproduce the approved prototype;
+  the diagnostic probe's appearance is not a proposed product design.
+
+## Boundary under test
+
+A single UI-owned state contains a keyed switch and one terminal worker status. The
+existing Rune `switch` keeps its `Role::Switch` and checked state. Rune Components
+`Button` exposes a Button toggle, which has different accessibility semantics.
+An isolated Tokio runtime completes one synthetic result, publishes it through a bounded
+channel, then calls the Rune waker. The Rune poll hook consumes without blocking, projects
+the result once, and stops polling when no work remains. The worker does not access UI
+state, and a disconnected channel becomes an explicit terminal failure.
+
+The worker state appears through Rune Components `notice_with_locale` under the stable
+`worker-status` key. Pending, complete, and failed states use Info, Success, and Error
+tones with the Polite announcement policy. The synthetic notice does not affect transfer
+or application state.
+
+The native smoke mode waits for Rune's native first-frame callback before publishing the
+worker completion, then requests graceful shutdown. A timeout or missing/out-of-order
+marker fails verification. The separate headless run replays a keyed tap and checks the
+before/after tree and PNG hashes; it is not native-window evidence.
+
+## License notes
+
+RoamSend's repository declares `AGPL-3.0` and includes its license text. Rune Components
+declares `GPL-3.0-or-later`; preserve its license and third-party notices if the candidate
+is used in a distributed combined work. GPLv3 Section 13 permits combining GPL-covered
+work with work under AGPLv3 and applies its network-interaction conditions to the
+combined work. This note does not mark the probe or RoamSend as published.
+[GNU GPLv3 Section 13](https://www.gnu.org/licenses/gpl-3.0.html#section13)
+
+## Reproduce (from this directory)
+
+Only the first resolution may use an unlocked command. Review and commit the resulting
+Cargo.lock before acceptance. Once tracked, do not regenerate it implicitly.
+
+```sh
+cargo fmt --check
+cargo metadata --locked --format-version 1
+cargo tree --locked -e features
+cargo check --locked --all-targets
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo build --locked
+cargo run --locked       # interactive native window; close normally
+python3 scripts/verify.py headless
+python3 scripts/verify.py native  # native desktop session required
+```
+
+The isolated GitHub Actions workflow runs for matching pull requests and pushes to `main`.
+It uses a clean macOS runner and publishes environment and toolchain provenance, metadata,
+feature graph, logs, screenshots, tree files and headless hash results. If the tracked lock
+is absent, it produces a lock candidate artifact and fails the check. A floating dependency
+resolution cannot pass R0.
+
+## Acceptance record (2026-12-24)
+
+- The probe is an isolated slice on `main`. It does not include the unrelated PR #9 proposal
+  or change the approved product prototype and existing production scope. PR #9 is a design
+  reference; PR #10 is historical development provenance, not a dependency of this mainline
+  experiment.
+- The standalone experiment locks Rune and Rune Kit Core to
+  `080b6271e3f0d3e15b2d7c0a718265217a6a8084`, and Rune Components plus contracts to the
+  unpublished `0.1.0` Git development candidate `bc7a5291bcbfc8a2a7564adae6aaf68c41b417f2`.
+  `evidence/source-graph.txt` records the four exact sources. The production manifest
+  remains unchanged.
+- The candidate passed a clean-checkout run on macOS 27.2.1 ARM64 / Apple M5 Pro with Rust and
+  Cargo 1.99.1. `cargo fmt --check`, `cargo metadata --locked --format-version 1`,
+  `cargo tree --locked -e
+  features`, `cargo check --locked --all-targets`, `cargo test --locked` (4 passed),
+  `cargo clippy --locked --all-targets -- -D warnings`, and `cargo build --locked` passed.
+- `python3 scripts/verify.py headless` passed for the initial and scripted switch states.
+  The checks verify the switch's Rune accessibility role and checked state, one shared
+  `worker-status` node in both layout and accessibility trees, its polite live status,
+  the synthetic worker result, and distinct PNG/tree snapshots. Hashes are in
+  `evidence/headless-result.json`.
+- `RUNE_GPU_LOG=1 python3 scripts/verify.py native` passed on the same macOS host and
+  binary. The Metal-backed native window reported first frame, Tokio projection, quit,
+  and shutdown markers exactly once and in order. A real-window accessibility check
+  confirmed the `worker-status` notice and the existing switch's off/on interaction.
+  `evidence/native.log` SHA-256 is
+  `d015af57a756f41c80d2ff4d030a79e40764cdc80b6023987f7ff487099b0da4`.
+- The tested binary SHA-256 is
+  `c4a90dc09d8b6773c77bde72c1d8d2303474117023525617541366645099a09a`; the lock SHA-256
+  is `90b0d16297062e4c9cd5b7f2eed410d13f7ce7cb793d3a43b7365045c9900bd8`.
+- A regression check used a temporary Cargo wrapper that wrote a package-cache lock
+  diagnostic to stderr while returning valid metadata JSON on stdout. The verifier parsed
+  the JSON, retained the diagnostic in `metadata.log`, and completed headless verification.
+- After the same experiment was restored to `main`, the local checks passed again. The
+  lock, binary, headless result and Metal log hashes matched the clean-checkout evidence.
+- The local clean-checkout probe passed. R0 remains **open / not accepted overall** until
+  the new hosted workflow result and remaining R0 exit conditions are verified. Windows/Linux
+  native behavior, mobile targets, real transfers, tickets and profile data were not
+  exercised. The Tokio result is synthetic and does not represent production integration.
