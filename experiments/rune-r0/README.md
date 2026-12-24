@@ -184,3 +184,40 @@ resolution cannot pass R0.
   the new hosted workflow result and remaining R0 exit conditions are verified. Windows/Linux
   native behavior, mobile targets, real transfers, tickets and profile data were not
   exercised. The Tokio result is synthetic and does not represent production integration.
+
+## R0 worker lifecycle follow-up (candidate, 2026-12-24)
+
+The single synthetic worker now has a non-reused task ID, a one-result bounded
+slot, a cancellable first-frame gate, and an owned coordinator. The coordinator
+starts and joins the actual worker, then publishes the result and wakes Rune.
+The application retains the coordinator handle across `App::try_run`; accepted
+close/quit invalidates the projection and signals cancellation. Rune's
+`on_quit_cleanup` token is released after the worker join and final wake, and the
+outer application performs a bounded coordinator join outside the UI loop.
+The 2-second deadline is set on first shutdown and does not extend on repeat;
+timeout reports failure, does not claim recovery, and does not discard the live
+handle before process termination. There is no real transfer, persistent
+business side effect or shared-runtime migration in this slice.
+
+The existing native verifier now additionally requires a joined receipt after
+the normal quit markers. A second `--native-cancel-smoke` run holds the worker's
+first-frame gate closed and requests a programmatic quit after the window-ready
+callback. It requires shutdown and a reaped Cancelled receipt, with no successful
+projection. It is **not** a real OS close-button or pre-first-frame native test.
+A Rune headless candidate exercises accepted quit, projection invalidation and
+the cleanup token; it is separate from L0.
+
+Evidence on the exact standalone `src/worker.rs` and `src/worker/tests.rs`,
+Linux x86_64 Sprite, Rust/Cargo 1.99.1, Tokio 1.54.1 (`rt` only), isolated
+temporary Cargo package: 13/13 unit tests passed, strict Clippy passed, 30
+additional default-parallel runs passed (403 test executions including the
+first final-source run). Earlier Clippy caught deprecated `fetch_update`, fixed
+to `try_update`. Formatting and Python syntax checks passed; synthetic native
+marker validation passed one positive and four negative cases. Exact source
+SHA-256: worker `5e83bc911255da50cd0837f9c958520b2196cd420d239b07f34c3f5df7222e64`,
+worker tests `a07f341a3c7fbaae0b1ab2c9029d3cee550f95c9ac054e9ec6be13ddeadb3c4d`.
+No change to tracked manifest/lock or production client. The Rune integration
+has been source-checked against the current pinned revision but full locked
+Rune compilation, headless execution and native execution are NOT_RUN in this
+local environment; require current-head hosted evidence before acceptance.
+Existing P0 / R0 overall status and gates remain unchanged.
