@@ -4,6 +4,10 @@ RoamSend 原名 AlterSendmer。项目面向桌面和移动设备，使用 Native
 交互逻辑。当前公开发布包面向桌面。本文记录项目的主线设计和开发计划。旧 Tauri 客户端的迁移步骤
 见 [迁移文档](MIGRATION.md)。
 
+## 后台任务生命周期工程规范
+
+新增及修改后台任务必须遵循 [后台任务生命周期工程规范 V1.0](background-task-lifecycle.md)。该规范不改变当前 P0 或 R0 的阶段状态、既有门禁及生产代码范围。
+
 ## Rune R0 隔离实验记录（2026-12-24）
 
 提交 `c31c9e8` 的初始隔离实验只验证 Rune Components Notice、真实 Tokio worker 唤醒和合成结果展示。
