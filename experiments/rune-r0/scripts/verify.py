@@ -285,14 +285,24 @@ def headless():
     evidence["progress_cycles"] = cycle_evidence
     (EVIDENCE / "headless-result.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
-def native():
-    verify_locked_sources()
-    output = run("native", [BINARY, "--native-smoke"], timeout=60)
-    markers = ["R0_NATIVE_WINDOW_READY", "R0_NATIVE_TOKIO_PROJECTED",
-               "R0_NATIVE_QUIT", "R0_NATIVE_SHUTDOWN"]
+def verify_native_markers(output, markers, excluded=()):
     lines = output.splitlines()
     assert all(lines.count(marker) == 1 for marker in markers), output
     assert [lines.index(marker) for marker in markers] == sorted(lines.index(marker) for marker in markers), output
+    assert all(marker not in lines for marker in excluded), output
+
+def native():
+    verify_locked_sources()
+    output = run("native", [BINARY, "--native-smoke"], timeout=60)
+    verify_native_markers(output, [
+        "R0_NATIVE_WINDOW_READY", "R0_NATIVE_TOKIO_PROJECTED",
+        "R0_NATIVE_QUIT", "R0_NATIVE_SHUTDOWN", "R0_NATIVE_WORKER_REAPED Complete(42)",
+    ])
+    cancelled = run("native-cancel", [BINARY, "--native-cancel-smoke"], timeout=60)
+    verify_native_markers(cancelled, [
+        "R0_NATIVE_WINDOW_READY", "R0_NATIVE_CANCEL_QUIT", "R0_NATIVE_SHUTDOWN",
+        "R0_NATIVE_WORKER_REAPED Cancelled",
+    ], ["R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_WORKER_REAPED Complete(42)"])
 
 if __name__ == "__main__":
     EVIDENCE.mkdir(exist_ok=True)
