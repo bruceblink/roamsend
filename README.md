@@ -23,7 +23,11 @@ idea of sending files between nearby devices or across networks.
 
 Send and receive controls share the native workspace with live transfer status. The app has dedicated
 views for Activity and Settings and supports light, dark, and system themes. The desktop workspace
-follows the approved prototype style. [Design prototype](prototypes/native-transfer-workspace/)
+follows the previously approved prototype style. [Historical design prototype](prototypes/native-transfer-workspace/)
+
+**Development direction (2026-12-25):** RoamSend is being reimplemented in Rune, with a renewed UI
+and product experience. The existing desktop client, screenshot and prototype are historical references,
+not the design target for the new client. [Rune product and development plan](docs/MAINLINE.md).
 
 ![The RoamSend transfer workspace in dark mode on macOS](assets/screenshots/workspace-macos-dark.png)
 
@@ -52,9 +56,10 @@ workspace developed after that release. [GitHub Releases](https://github.com/bru
 | macOS | Apple Silicon | Disk image (`.dmg`) |
 | Linux | amd64, ARM64 | AppImage and DEB |
 
-RoamSend is designed for computers and phones. Native Shell (NSH) supports shared UI components
-and provides iOS and Android backends. This repository builds the GPUI desktop app, and its GitHub
-Releases page provides the desktop downloads listed above. [NSH platform documentation](https://nsh.dev/docs/)
+RoamSend is designed for computers and phones. Current downloads are the existing NSH/GPUI
+desktop application. The new [Rune](https://github.com/anomalyco/rune) implementation targets
+macOS, Windows, Linux, iOS and Android, subject to platform-specific acceptance; mobile downloads
+are not yet available. [R0 capability experiment](experiments/rune-r0/README.md).
 
 ## Project direction
 
