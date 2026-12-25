@@ -160,6 +160,39 @@ fn headless_accepted_quit_invalidates_projection_and_waits_for_cleanup() {
 }
 
 #[test]
+fn headless_quit_before_first_frame_joins_pending_worker() {
+    let mut runtime = App::new(AppSpec::new(
+        "Pre-ready lifecycle",
+        (560.0, 360.0),
+        State::default,
+        view,
+    ))
+    .on_close(|state, _| close_scope(state))
+    .on_quit(|state, _| close_scope(state))
+    .on_quit_cleanup(worker::EXIT_BUDGET, |state, token, _| {
+        state.supervisor.after_worker_joined(move || token.finish());
+    })
+    .headless_runtime((560.0, 360.0), Env::default());
+    runtime.state.completion = Some(runtime.state.supervisor.start(|| {}).unwrap());
+    // No frame has run yet; this exercises the accepted quit boundary.
+    assert_eq!(
+        runtime.request_quit(rune::QuitReason::User),
+        rune::QuitResponse::Quit
+    );
+    assert!(runtime.state.closing);
+    assert!(!drain_completion(&mut runtime.state));
+    let receipt = runtime.state.supervisor.finish().unwrap().unwrap();
+    assert!(receipt.joined);
+    assert_eq!(receipt.terminal, worker::Terminal::Cancelled);
+    runtime.frame(0.0);
+    assert_eq!(
+        runtime.quit_cleanup_status(),
+        rune::QuitCleanupStatus::Completed
+    );
+    assert!(runtime.window_closed());
+}
+
+#[test]
 fn shared_text_input_preserves_edit_read_only_and_disabled_semantics() {
     use rune::rune_a11y::Action;
 
