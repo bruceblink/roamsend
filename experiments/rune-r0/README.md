@@ -190,7 +190,10 @@ resolution cannot pass R0.
 The single synthetic worker now has a non-reused task ID, a one-result bounded
 slot, a cancellable first-frame gate, and an owned coordinator. The coordinator
 starts and joins the actual worker, then publishes the result and wakes Rune.
-The application retains the coordinator handle across `App::try_run`; accepted
+The probe calls `rune::orderly_exit()` before starting the app: the pinned Rune
+defaults to fast process exit even with `App::try_run`, which would skip the
+post-loop join and receipt. The application retains the coordinator handle
+across `App::try_run`; accepted
 close/quit invalidates the projection and signals cancellation. Rune's
 `on_quit_cleanup` token is released after the worker join and final wake, and the
 outer application performs a bounded coordinator join outside the UI loop.
