@@ -224,3 +224,54 @@ has been source-checked against the current pinned revision but full locked
 Rune compilation, headless execution and native execution are NOT_RUN in this
 local environment; require current-head hosted evidence before acceptance.
 Existing P0 / R0 overall status and gates remain unchanged.
+
+## R0 native window-close and pre-ready lifecycle follow-up (2026-12-26)
+
+This extends the existing worker candidate, not the production application or the
+approved mint-green workspace prototype. Frozen dependencies and lock are unchanged.
+
+The native verifier now includes a pre-ready initialization case:
+`--native-pre-ready-close-smoke` admits a synthetic worker with its gate held closed
+and enqueues the window close from native host initialization before readiness is
+reported. It requires actual window-close, shutdown and joined Cancelled receipt,
+and rejects successful projection. A late readiness callback is allowed only after
+the close has been accepted. The observed native Metal log includes a surface-drawing
+message before close and a delayed readiness callback after shutdown; therefore this
+is not proof that no native frame was rendered or submitted. The new L1 headless
+regression explicitly requests quit before the first runtime frame and verifies
+pending projection invalidation, actual worker join and completed cleanup.
+
+An additional optional, authorized local device check
+`RUNE_GPU_LOG=1 python3 scripts/verify.py native-system-close`
+starts a dedicated pending-worker native window, waits for the first-ready marker,
+matches the **exact child PID and single window title** `RoamSend Rune R0`, and invokes
+the real macOS window close button through its OS Accessibility `AXCloseButton`
+`AXPress` action. It does not issue Rune's programmatic quit, click other windows,
+or request additional Accessibility permissions. A missing permission/window,
+timeout, unexpected title or process failure rejects the check; any fallback
+termination only reclaims the test-owned child and is not graceful-close evidence.
+On the tested Mac the actual AX action returned `AX_CLOSE_PRESSED` and the process
+exited 0 after window-close, shutdown and `R0_NATIVE_WORKER_REAPED Cancelled`.
+This is real native OS close-button action evidence, not physical mouse-coordinate
+input or a screen-reader test; hosted job permissions may not support this
+optional check.
+
+Actual local candidate checks: macOS 27.2.1 ARM64, Apple M5 Pro Metal,
+Rust/Cargo 1.99.1; locked fmt/check/test (21/21)/strict Clippy/build,
+Python verifier syntax, headless, normal native and pending programmatic smoke,
+pre-ready native close and system AX close all passed. Source hashes:
+`src/main.rs` d9c692f6b3468bb414f203d064a500d8b7a17fbfc136fdbc39812e8fe6c05390,
+`src/tests.rs` 73539c4159c97f68ac74b9d68be83e1a1aff4df26942695f7ee0439d92bc9545,
+`scripts/verify.py` 542d7d0e28f166690dc72f11d9ab0aeaa58af79e6c8951ee66de7c120134e929.
+The tested binary SHA-256 was
+`809a2b37e86b2515ab784c3ddf995b281527e1526f47fa79f6b5574904035d75`;
+headless receipt `b1527d7cd24f888ba9dccefd2428cc84e2ce2d9d5c41689f3bc2de546fde91fd`;
+native pre-ready log `a5fb8ed5297b7857f27e24256e6c4cf4c956f24ad1a88ecb4d636eb0ed68ad70`;
+native system-close log `912964dec2c0f41e27b0ca4fb961f7774e6996915ac35e0be4b10759434906f8`;
+AX action log `9ac664bee9574a5b5fc56d8f5eeb2db6d94a2613c7f3d18b17c68dab3125c99b`;
+test log `cd8fba480bf651161cfbc07291259e9bff6c8e5476f01c6c4e9c5f24ad2dcacb`.
+This evidence is for synthetic worker cancellation and join, not a real file
+transfer, network operation, persistence, complete process-tree termination,
+or physical pre-first-frame user close. R0 remains open pending exact-head
+hosted Rune and product CI (including existing Linux/Windows native blockers)
+and remaining platform/physical pre-frame evidence.

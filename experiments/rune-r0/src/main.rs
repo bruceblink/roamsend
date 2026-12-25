@@ -13,6 +13,8 @@ use std::{
 static NATIVE_SMOKE: AtomicBool = AtomicBool::new(false);
 static NATIVE_READY: AtomicBool = AtomicBool::new(false);
 static NATIVE_CANCEL: AtomicBool = AtomicBool::new(false);
+static NATIVE_MANUAL_CLOSE: AtomicBool = AtomicBool::new(false);
+static NATIVE_PRE_READY_CLOSE: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Default, PartialEq, Eq)]
 enum WorkerStatus {
@@ -150,6 +152,12 @@ fn poll(state: &mut State, _: f64, tx: &mut Tx) -> bool {
         return false;
     }
     let changed = drain_completion(state);
+    if NATIVE_MANUAL_CLOSE.load(Ordering::Acquire) || NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire)
+    {
+        // Never request a quit from this poll hook. The external system close
+        // button or native-created hook owns the close request.
+        return changed;
+    }
     if NATIVE_CANCEL.load(Ordering::Acquire) {
         // Keep the first-frame gate closed; the native loop drives a real quit while pending.
         if NATIVE_READY.load(Ordering::Acquire) {
@@ -294,22 +302,32 @@ fn main() {
     // a coordinator that must be joined and checked after the event loop returns.
     rune::orderly_exit();
     let cancel_smoke = std::env::args().any(|arg| arg == "--native-cancel-smoke");
+    let manual_close = std::env::args().any(|arg| arg == "--native-system-close-smoke");
+    let pre_ready_close = std::env::args().any(|arg| arg == "--native-pre-ready-close-smoke");
+    let complete_smoke = std::env::args().any(|arg| arg == "--native-smoke");
+    if [cancel_smoke, manual_close, pre_ready_close, complete_smoke]
+        .into_iter()
+        .filter(|enabled| *enabled)
+        .count()
+        > 1
+    {
+        eprintln!("R0 native smoke modes are mutually exclusive");
+        std::process::exit(2);
+    }
     NATIVE_CANCEL.store(cancel_smoke, Ordering::Release);
+    NATIVE_MANUAL_CLOSE.store(manual_close, Ordering::Release);
+    NATIVE_PRE_READY_CLOSE.store(pre_ready_close, Ordering::Release);
     NATIVE_SMOKE.store(
-        cancel_smoke || std::env::args().any(|arg| arg == "--native-smoke"),
+        cancel_smoke || manual_close || pre_ready_close || complete_smoke,
         Ordering::Release,
     );
     let supervisor = Rc::new(worker::Supervisor::default());
     let setup_owner = supervisor.clone();
     let ready_owner = supervisor.clone();
-    let result = App::new(AppSpec {
+    let app = App::new(AppSpec {
         setup: Some(setup),
         poll: Some(poll),
         ..AppSpec::new("RoamSend Rune R0", (560.0, 360.0), State::default, view)
-    })
-    .init(move || State {
-        supervisor: setup_owner,
-        ..State::default()
     })
     .chrome(rune::Chrome {
         full_size_content: false,
@@ -319,12 +337,22 @@ fn main() {
         if NATIVE_SMOKE.load(Ordering::Acquire) {
             NATIVE_READY.store(true, Ordering::Release);
             println!("R0_NATIVE_WINDOW_READY");
-            if !NATIVE_CANCEL.load(Ordering::Acquire) {
+            if !NATIVE_CANCEL.load(Ordering::Acquire)
+                && !NATIVE_MANUAL_CLOSE.load(Ordering::Acquire)
+                && !NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire)
+            {
                 ready_owner.ready();
             }
         }
     })
-    .on_close(|state, _| close_scope(state))
+    .on_close(|state, _| {
+        if NATIVE_MANUAL_CLOSE.load(Ordering::Acquire)
+            || NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire)
+        {
+            println!("R0_NATIVE_WINDOW_CLOSE");
+        }
+        close_scope(state);
+    })
     .on_quit(|state, _| {
         close_scope(state);
         if NATIVE_SMOKE.load(Ordering::Acquire) {
@@ -333,8 +361,34 @@ fn main() {
     })
     .on_quit_cleanup(worker::EXIT_BUDGET, |state, token, _| {
         state.supervisor.after_worker_joined(move || token.finish());
-    })
-    .try_run();
+    });
+    // A native host initialization callback runs before its first ready
+    // callback. Admit a synthetic worker and enqueue the close request here.
+    // Marker verification must distinguish the request from actual closure.
+    let opener = app.handle();
+    let result = app
+        .init(move || {
+            let mut state = State {
+                supervisor: setup_owner,
+                ..State::default()
+            };
+            if NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire) {
+                match state.supervisor.start(|| {}) {
+                    Ok(client) => {
+                        state.completion = Some(client);
+                        println!("R0_NATIVE_PRE_READY_CLOSE_REQUEST");
+                        opener.close();
+                    }
+                    Err(error) => {
+                        eprintln!("R0 pre-ready worker startup failed: {error}");
+                        state.worker = WorkerStatus::Failed;
+                        opener.close();
+                    }
+                }
+            }
+            state
+        })
+        .try_run();
 
     // The event loop has returned, including headless and startup-error paths.
     // Finish the coordinator, not just the Rune cleanup token.

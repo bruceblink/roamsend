@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "evidence"
@@ -303,6 +304,84 @@ def native():
         "R0_NATIVE_WINDOW_READY", "R0_NATIVE_CANCEL_QUIT", "R0_NATIVE_SHUTDOWN",
         "R0_NATIVE_WORKER_REAPED Cancelled",
     ], ["R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_WORKER_REAPED Complete(42)"])
+    early = run("native-pre-ready-close", [BINARY, "--native-pre-ready-close-smoke"], timeout=60)
+    verify_native_markers(early, [
+        "R0_NATIVE_PRE_READY_CLOSE_REQUEST", "R0_NATIVE_WINDOW_CLOSE",
+        "R0_NATIVE_SHUTDOWN", "R0_NATIVE_WORKER_REAPED Cancelled",
+    ], ["R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_WORKER_REAPED Complete(42)"])
+    lines = early.splitlines()
+    # A backend may still deliver its readiness callback after close. That is
+    # not proof that no frame was submitted. The accepted close must precede it.
+    if "R0_NATIVE_WINDOW_READY" in lines:
+        assert lines.count("R0_NATIVE_WINDOW_READY") == 1, early
+        assert lines.index("R0_NATIVE_WINDOW_CLOSE") < lines.index("R0_NATIVE_WINDOW_READY"), early
+
+
+SYSTEM_CLOSE_SCRIPT = """
+on run argv
+    set targetPID to item 1 of argv as integer
+    tell application "System Events"
+        set processMatches to every application process whose unix id is targetPID
+        if (count of processMatches) is not 1 then error "Target process missing or ambiguous"
+        set targetProcess to item 1 of processMatches
+        tell targetProcess
+            if (count of windows) is not 1 then error "Target window missing or ambiguous"
+            set targetWindow to window 1
+            if name of targetWindow is not "RoamSend Rune R0" then error "Unexpected target window"
+            set closeControl to value of attribute "AXCloseButton" of targetWindow
+            if not (exists closeControl) then error "No AXCloseButton"
+            perform action "AXPress" of closeControl
+        end tell
+    end tell
+    return "AX_CLOSE_PRESSED"
+end run
+"""
+
+
+def native_system_close():
+    """Optional, authorized macOS device check. Never clicks another window."""
+    verify_locked_sources()
+    if sys.platform != "darwin":
+        raise RuntimeError("system close check requires a macOS desktop")
+    log = EVIDENCE / "native-system-close.log"
+    action_log = EVIDENCE / "native-system-close-action.log"
+    action_log.unlink(missing_ok=True)
+    with log.open("w", encoding="utf-8") as output:
+        p = subprocess.Popen(
+            [str(BINARY), "--native-system-close-smoke"],
+            cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+        )
+        try:
+            deadline = time.monotonic() + 15
+            while "R0_NATIVE_WINDOW_READY" not in log.read_text():
+                if p.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("native window did not become ready")
+                time.sleep(0.05)
+            action = subprocess.run(
+                ["osascript", "-e", SYSTEM_CLOSE_SCRIPT, str(p.pid)],
+                capture_output=True, text=True, timeout=10, check=False,
+            )
+            action_log.write_text(action.stdout + action.stderr)
+            assert action.returncode == 0 and action.stdout.strip() == "AX_CLOSE_PRESSED", (
+                "System close button not verified; check local Accessibility permissions"
+            )
+            assert p.wait(timeout=5) == 0, "Native process did not exit cleanly"
+        finally:
+            if p.poll() is None:
+                # Reclaim only this probe's child on timeout/failure. This
+                # fallback is never evidence of graceful closure.
+                p.terminate()
+                try:
+                    p.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait()
+    verify_native_markers(log.read_text(), [
+        "R0_NATIVE_WINDOW_READY", "R0_NATIVE_WINDOW_CLOSE",
+        "R0_NATIVE_SHUTDOWN", "R0_NATIVE_WORKER_REAPED Cancelled",
+    ], ["R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_WORKER_REAPED Complete(42)",
+        "R0_NATIVE_CANCEL_QUIT", "R0_NATIVE_PRE_READY_CLOSE_REQUEST"])
+
 
 if __name__ == "__main__":
     EVIDENCE.mkdir(exist_ok=True)
@@ -310,5 +389,7 @@ if __name__ == "__main__":
         headless()
     elif sys.argv[1:] == ["native"]:
         native()
+    elif sys.argv[1:] == ["native-system-close"]:
+        native_system_close()
     else:
-        raise SystemExit("usage: verify.py headless|native")
+        raise SystemExit("usage: verify.py headless|native|native-system-close")
