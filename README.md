@@ -23,11 +23,12 @@ idea of sending files between nearby devices or across networks.
 
 Send and receive controls share the native workspace with live transfer status. The app has dedicated
 views for Activity and Settings and supports light, dark, and system themes. The desktop workspace
-follows the previously approved prototype style. [Historical design prototype](prototypes/native-transfer-workspace/)
+follows the previously approved prototype style. [Current visual design reference](prototypes/native-transfer-workspace/)
 
 **Development direction (2026-12-25):** RoamSend is being reimplemented in Rune, with a renewed UI
-and product experience. The existing desktop client, screenshot and prototype are historical references,
-not the design target for the new client. [Rune product and development plan](docs/MAINLINE.md).
+and product experience. The latest approved native workspace prototype is the visual and interaction
+starting point for the Rune implementation. Refine it incrementally, with reviewed concrete changes;
+the existing desktop binary and screenshot remain historical product evidence. [Rune product and development plan](docs/MAINLINE.md).
 
 ![The RoamSend transfer workspace in dark mode on macOS](assets/screenshots/workspace-macos-dark.png)
 
