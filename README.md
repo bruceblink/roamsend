@@ -81,7 +81,7 @@ cargo run
 
 The application uses the published `gpui-kit` 0.11.0 crate with the `gpui-fast` backend and embeds the
 NSH 0.7.2 native workspace surface. It consumes the
-published [`sendmer`](https://crates.io/crates/sendmer) `0.13.0` crate through its opaque
+published [`sendmer`](https://crates.io/crates/sendmer) `0.14.1` crate through its opaque
 `SendHandle` lifecycle API and versioned event envelope, so a clean checkout does not depend on a
 sibling directory or Git revision.
 The `manifest` and `persistent-recovery` features are enabled explicitly because the desktop client
