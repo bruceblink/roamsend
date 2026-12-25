@@ -700,6 +700,33 @@ class LinuxDriver:
             time.sleep(0.08)
         raise RuntimeError("The foreground chooser did not read back the complete stable fixture path")
 
+    def prepare_directory_chooser(self, current_dialog, window: str, accept: str) -> None:
+        # GPUI's portal OpenFile request does not set current_folder. GTK can
+        # start in Recent mode with a disabled default response button; typing
+        # a directory in the Location entry does not enable that response.
+        # Navigate to browse mode with the real GTK Home shortcut BEFORE
+        # editing the target. Never submit a path just to initialize browsing.
+        current_dialog()
+        if run("xdotool", "getwindowfocus", check=False) != window:
+            raise RuntimeError("The native GTK directory chooser does not own keyboard focus")
+        run("xdotool", "key", "--clearmodifiers", "alt+Home")
+        deadline = time.monotonic() + 3
+        names = tuple(dict.fromkeys(name for name in
+                      (accept, "Open", "Select", "Select Folder", "Choose", "Save") if name))
+        while time.monotonic() < deadline:
+            dialog = current_dialog()
+            for name in names:
+                button = self.find_in([dialog], {"name": name, "role": "Button"})
+                if button is not None:
+                    state = self.summary(button)
+                    if state["enabled"] and not state["offscreen"]:
+                        if run("xdotool", "getwindowfocus", check=False) != window:
+                            raise RuntimeError("The native GTK directory chooser lost focus during browse initialization")
+                        self.stage("chooser/browse_initialized", response_enabled=True)
+                        return
+            time.sleep(0.08)
+        raise RuntimeError("The real GTK directory response remained unavailable after Home navigation")
+
     def dialog(self, pid: int, request: dict) -> dict:
         deadline = time.monotonic() + 12
         observed = None
@@ -720,6 +747,8 @@ class LinuxDriver:
             return current[3]
 
         try:
+            if request["kind"] == "directory":
+                self.prepare_directory_chooser(current_dialog, window, request.get("accept", ""))
             # The GTK location entry is created asynchronously by Ctrl+L.
             # Do not focus the dialog container itself or retain its old tree.
             current_dialog()
