@@ -2,6 +2,15 @@
 
 ## Status
 
+**2026-12-25:** The Rune rewrite will receive a new product UI and design language. This file preserves
+the NSH/GPUI prototype, screenshots, behavior and comparison evidence as a historical baseline.
+The old visual approval does not require the new product to be pixel-identical. A new reference must
+be reviewed and frozen before native comparison. Existing functional coverage, original-size screenshot
+checks, state matching and real-platform evidence requirements remain in force.
+[Current Rune plan](docs/MAINLINE.md).
+
+### Historical design approval
+
 **Design approved on 2026-12-06.** The maintainer accepted the current desktop color palette and
 UI style as meeting the prototype design. The macOS capture shows the running NSH workspace.
 [macOS workspace capture](assets/screenshots/workspace-macos-dark.png)
