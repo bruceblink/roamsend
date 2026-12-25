@@ -290,6 +290,9 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
 }
 
 fn main() {
+    // Rune defaults to fast process exit, even for try_run. This probe owns
+    // a coordinator that must be joined and checked after the event loop returns.
+    rune::orderly_exit();
     let cancel_smoke = std::env::args().any(|arg| arg == "--native-cancel-smoke");
     NATIVE_CANCEL.store(cancel_smoke, Ordering::Release);
     NATIVE_SMOKE.store(
