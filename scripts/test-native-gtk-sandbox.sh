@@ -17,7 +17,10 @@ export XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state"
 export XDG_RUNTIME_DIR="$profile/runtime"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 GTK_A11Y=always NO_AT_BRIDGE=0
+# Configure only this disposable session's real GTK portal backend.
+mkdir -p "$XDG_CONFIG_HOME/xdg-desktop-portal"
+printf '[preferred]\ndefault=gtk\norg.freedesktop.impl.portal.FileChooser=gtk\n' > "$XDG_CONFIG_HOME/xdg-desktop-portal/portals.conf"
+export XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=GNOME GDK_BACKEND=x11 GTK_A11Y=always NO_AT_BRIDGE=0
 unset WAYLAND_DISPLAY
 timeout --signal=TERM --kill-after=5s 60s \
     bash "$script_dir/run-native-linux-unprivileged.sh" \
