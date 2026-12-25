@@ -112,9 +112,7 @@ impl AlterSendmeApp {
         } else {
             sendmer::RelayModeOption::Default
         };
-        // The published 0.13.0 crate exposes ReceiveOptions at its root,
-        // but not the name of its retry policy type. Configure it through the
-        // public field rather than importing an implementation module.
+        // Configure retry policy through the published ReceiveOptions API.
         let mut options = sendmer::ReceiveOptions {
             output_dir: Some(output_dir),
             relay_mode,

@@ -577,3 +577,21 @@ AX 探针保留实际控件树、可执行 Action、可写 Value、窗口边界�
 | 可声明完成的范围 | `pending`：按已执行的平台与场景填写，不能只写“桌面全部通过” |
 
 缺陷记录使用以下字段：`编号 / 严重程度 / 候选 SHA / 平台 / 前置状态 / 实际操作 / 预期与实际 / 原始证据 / 修复 SHA / 复验结果`。失败用例、明确平台差异和未执行场景分别记录，不互相抵消。
+
+
+### 2026-12-25 TM1 单文件导出修复候选
+
+- 现有主线 `58b59bbe8abe340c66ce6141474f56acee51e503` 的
+  [Windows CI](https://github.com/bruceblink/roamsend/actions/runs/51521615050/job/159226527041)
+  与 R0 候选
+  [Windows CI](https://github.com/bruceblink/roamsend/actions/runs/51719949763/job/159883952908)
+  均记录 `Filesystem / Exporting` 与 `unable to export transfer manifest`。
+  实际接收失败，不只是 UI 等待超时。
+- 当前 crates.io 正式版本 [sendmer 0.14.1](https://crates.io/crates/sendmer/0.14.1) 已发布，
+  包 SHA-256 为 `fda5aa20c522eb5e5321f24e92f7a7d1ffcdf085b45a7da6a33480b033a1f01e`。
+  对比已锁定的 0.13.0，0.14.1 的 `commit_staged_export_path` 按 manifest 的明确根类型
+  验证普通文件或目录，继续拒绝符号链接和覆盖。锁定依赖只更新 sendmer 本身。
+  新增独立进程 TM1 单文件传输回归，检查真实输出字节、SHA-256 和终态事件；
+  原有 legacy 双接收和 TM1 目录回归保留。
+- 此候选不改变 Rune R0、TM1 协议或 CI 门禁。Linux portal 目录确认按钮禁用仍属独立阻塞。
+  完整原生功能、跨平台构建和依赖升级验收以当前候选 CI 为准，不预先声明通过。
