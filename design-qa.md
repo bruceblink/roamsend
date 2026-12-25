@@ -2,11 +2,14 @@
 
 ## Status
 
-**2026-12-25:** The Rune rewrite will receive a new product UI and design language. This file preserves
-the NSH/GPUI prototype, screenshots, behavior and comparison evidence as a historical baseline.
-The old visual approval does not require the new product to be pixel-identical. A new reference must
-be reviewed and frozen before native comparison. Existing functional coverage, original-size screenshot
-checks, state matching and real-platform evidence requirements remain in force.
+**2026-12-25 13:34 (Beijing):** The maintainer rejected the independent blue R1 prototype and requested
+the latest approved design as the starting reference. The existing `prototypes/native-transfer-workspace`
+source at main `b709a351e7d07ab29747d1e54df5f1ca18de5aea` is the only approved visual starting point.
+It retains mint/green light and dark palettes, desktop send/receive panels, activity and settings, and
+its existing responsive navigation. PR #15 is a rejected design experiment, not an acceptance baseline.
+Incremental improvements require visible before/after evidence and maintainer review. Existing
+functional coverage, original-size screenshot checks, state matching and real-platform requirements
+remain in force. Differences required by truthful product behavior or system rendering must be recorded.
 [Current Rune plan](docs/MAINLINE.md).
 
 ### Historical design approval
