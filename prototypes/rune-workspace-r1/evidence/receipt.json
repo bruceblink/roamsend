@@ -1,0 +1,2335 @@
+{
+  "design_reference_only": true,
+  "native_rune": false,
+  "real_transfer": false,
+  "network_requests": 0,
+  "source_sha256": "dc695772b72e76d4a2d3c3ba565b9c1d637b77fcc38990f5c457e190e7ba740f",
+  "matrix": [
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "cancelled"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "idle"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "selected"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "waiting"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "transferring"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verifying"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verified"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "failed"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "conflict"
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "cancelled"
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "desktop-send-idle-zh-light.png",
+      "sha256": "d3e6aa33f04e394a9c14e98bc2da446132a06e4208726f99e92cb0e5fc9e3c79",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "send",
+      "state": "idle",
+      "view": "workspace"
+    },
+    {
+      "file": "desktop-send-waiting-en-light.png",
+      "sha256": "180058d71a9cd57ea6c651d8222c2f32c35b415d29936d1f6e9872cc84e2e3fd",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "waiting",
+      "view": "workspace"
+    },
+    {
+      "file": "desktop-send-transferring-zh-dark.png",
+      "sha256": "ad5b421bee3a9b74543923d794a66e596b93d9c66535d41f335e4ea8eff3c031",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring",
+      "view": "workspace"
+    },
+    {
+      "file": "desktop-receive-verifying-en-dark.png",
+      "sha256": "c89eeb57b064d6d63f2f6583c8cc642331a873f25b514a2b05e73a8350f29203",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verifying",
+      "view": "workspace"
+    },
+    {
+      "file": "desktop-receive-verified-zh-light.png",
+      "sha256": "6178ce4f4bd78504fd3e2bda0ead69c2484aeca2b2a7d60afd6a0293df7607dd",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified",
+      "view": "workspace"
+    },
+    {
+      "file": "desktop-receive-conflict-en-light.png",
+      "sha256": "049734134e21e4464dac1b6441bc9a949f79ec36cdd731555e76a91fdac2b488",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "receive",
+      "state": "conflict",
+      "view": "workspace"
+    },
+    {
+      "file": "compact-send-transferring-en-light.png",
+      "sha256": "211d16045318daed18e0071613daa952647430dc0250b6568c8df09151a0c93e",
+      "viewport": [
+        760,
+        560
+      ],
+      "locale": "en",
+      "theme": "light",
+      "mode": "send",
+      "state": "transferring",
+      "view": "workspace"
+    },
+    {
+      "file": "mobile-receive-idle-zh-light.png",
+      "sha256": "585992af642c5dd3a35c1982a59320d5d06cef3c07fff76c95573534c5d822eb",
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "idle",
+      "view": "workspace"
+    },
+    {
+      "file": "mobile-send-transferring-zh-dark.png",
+      "sha256": "351618244f1fff4ef41347929cde3ec3e747ffe5b04923e7f19bf360f9bcad5c",
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "zh-Hans",
+      "theme": "dark",
+      "mode": "send",
+      "state": "transferring",
+      "view": "workspace"
+    },
+    {
+      "file": "mobile-receive-verified-en-dark.png",
+      "sha256": "94dbc82020654a8a91f64250ffa121aad0081e1f3557c6328ca2113169bce063",
+      "viewport": [
+        390,
+        844
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "receive",
+      "state": "verified",
+      "view": "workspace"
+    },
+    {
+      "file": "desktop-activity-zh-light.png",
+      "sha256": "4a5b8e29cd60ac11782f17b80018ca4ab58d28c8353610330b700eb7ef972170",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "zh-Hans",
+      "theme": "light",
+      "mode": "receive",
+      "state": "verified",
+      "view": "activity"
+    },
+    {
+      "file": "desktop-settings-en-dark.png",
+      "sha256": "d92a962ba7e775dfdafa63e13574eb41cad8db94a5ba552fc6a6af3461567d02",
+      "viewport": [
+        1024,
+        720
+      ],
+      "locale": "en",
+      "theme": "dark",
+      "mode": "send",
+      "state": "idle",
+      "view": "settings"
+    }
+  ],
+  "behavior": [
+    "keyboard selection, waiting, simulated copy/save, navigation preserves progress, measured completion distinct from Verified, activity outcome",
+    "receive empty blocked, invalid synthetic ticket rejected, explicit sample acceptance, cancellation not Verified",
+    "settings theme light/dark/system and language, conflict fixture exposed via design controls"
+  ],
+  "browser_version": "158.0.8127.0",
+  "console_page_errors": 0,
+  "matrix_count": 216
+}

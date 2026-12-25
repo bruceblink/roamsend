@@ -1,0 +1,12 @@
+{
+  "component_commit": "76f03286c2d715700f2954274367765aee7808b2",
+  "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "design_source_sha256": "dc695772b72e76d4a2d3c3ba565b9c1d637b77fcc38990f5c457e190e7ba740f",
+  "contract_only": true,
+  "native_rune": false,
+  "result": [
+    "light palette validated",
+    "dark palette validated",
+    "Progress, Button, TextInput and Notice semantic contracts validated"
+  ]
+}
