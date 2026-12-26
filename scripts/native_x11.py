@@ -2,6 +2,8 @@
 
 import ctypes
 import ctypes.util
+import subprocess
+import time
 
 
 def clipboard_owner(*, clear: bool = False) -> int:
@@ -79,3 +81,34 @@ def client_geometry(window: str) -> dict:
         }
     finally:
         x11.XCloseDisplay(display)
+
+
+def visible_chooser_windows(owner: int) -> set[str]:
+    # X11 windows can disappear while xdotool recursively queries their
+    # properties. Retry only the read, never the submit/cancel action.
+    # A failed or partial enumeration is not evidence of dismissal.
+    last_failure = "unknown"
+    for attempt in range(3):
+        try:
+            result = subprocess.run(
+                ["xdotool", "search", "--onlyvisible", "--pid", str(owner)],
+                capture_output=True, text=True, timeout=0.35, check=False,
+            )
+        except subprocess.TimeoutExpired:
+            last_failure = "query_timeout"
+        else:
+            windows = result.stdout.split()
+            stderr = result.stderr.strip()
+            if result.returncode == 1 and not windows and not stderr:
+                return set()  # xdotool reports no matches with exit status 1.
+            if (result.returncode == 0 and windows and not stderr
+                    and all(item.isdecimal() for item in windows)):
+                return set(windows)
+            # Avoid recording potentially private window titles or paths.
+            if "cannot open display" in stderr.lower():
+                raise RuntimeError("Cannot verify visible native chooser windows: display unavailable")
+            reason = "x11_diagnostic" if stderr else "invalid_result"
+            last_failure = f"exit={result.returncode}; reason={reason}; entries={len(windows)}"
+        if attempt < 2:
+            time.sleep(0.04)
+    raise RuntimeError(f"Cannot verify visible native chooser windows: {last_failure}")

@@ -445,6 +445,40 @@ fn structured_transfer_result_and_history_replace_idle_and_stale_progress() {
 }
 
 #[test]
+fn history_rows_expose_full_distinguishable_accessible_names() {
+    let mut ui = Workspace::new(760.0, 560.0);
+    let mut state = ready();
+    let name = "long-native-file-中文-".repeat(10) + ".bin";
+    let stamp_a = "2026-12-26 09:00:00 UTC";
+    let stamp_b = "2026-12-26 09:00:01 UTC";
+    for stamp in [stamp_a, stamp_b] {
+        state.history_entries.push(NshHistorySnapshot {
+            name: name.clone(),
+            direction: "Receive".into(),
+            outcome: "Completed".into(),
+            timestamp: stamp.into(),
+            ..Default::default()
+        });
+    }
+    ui.send(&state);
+    ui.press("nav-history");
+    let labels: Vec<_> = ui
+        .nodes
+        .values()
+        .filter(|node| node.test_id.as_deref() == Some("history-details"))
+        .filter_map(|node| node.label.as_deref())
+        .collect();
+    assert_eq!(labels.len(), 2);
+    for stamp in [stamp_a, stamp_b] {
+        let expected = format!("Details: {name} · Receive · Completed · {stamp}");
+        assert!(
+            labels.contains(&expected.as_str()),
+            "missing full row label"
+        );
+    }
+}
+
+#[test]
 fn all_locales_mount_at_minimum_width_and_keep_primary_controls_reachable() {
     let mut ui = Workspace::new(760.0, 560.0);
     let mut state = ready();

@@ -8166,9 +8166,9 @@ checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
 
 [[package]]
 name = "sendmer"
-version = "0.13.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b254ddbdc1c40e33e91d339e90b73c139a30864db5580b625612d91a70791a5c"
+checksum = "fda5aa20c522eb5e5321f24e92f7a7d1ffcdf085b45a7da6a33480b033a1f01e"
 dependencies = [
  "anyhow",
  "data-encoding",

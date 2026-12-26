@@ -26,7 +26,10 @@ import traceback
 
 from native_acceptance_fixtures import create, digest, verify
 from native_ui_windows import WindowsDriver
-from native_acceptance_state import preferences_match, display_preferences_match
+from native_acceptance_state import (
+    preferences_match, display_preferences_match, locked_sendmer_version, sendmer_version_matches,
+    completed_receive_history_label,
+)
 import native_boundary_acceptance as boundaries
 
 
@@ -377,14 +380,48 @@ class Acceptance:
         self.press(app, "transfer.tryAgain" if retry else "sender.startSharing", "send-primary", role="Button")
         ticket = wait_for("a real sender ticket", lambda: self.value(app, "sender.shareThisTicket", "sender-ticket"), timeout=60)
         self.tickets.append(ticket)
-        clipboard = self.driver.request({"op": "clipboard_read"})
-        if self.auto_copy and clipboard != ticket:
-            raise AssertionError("Automatic copy did not publish the actual ticket when sharing became ready")
-        if not self.auto_copy and clipboard != sentinel:
+        if self.auto_copy:
+            wait_for("automatic copy of the actual native sender ticket",
+                     lambda: self.driver.request({"op": "clipboard_read"}) == ticket, timeout=5)
+        elif self.driver.request({"op": "clipboard_read"}) != sentinel:
             raise AssertionError("Sharing overwrote the clipboard while automatic copy was disabled")
-        self.press(app, "sender.copyToClipboard", "copy_ticket", role="Button")
-        if self.driver.request({"op": "clipboard_read"}) != ticket:
-            raise AssertionError("Copy ticket did not write the actual native sender ticket")
+        # The previous automatic copy is not proof of explicit Copy. Replace it
+        # with a distinct marker; verify one action by observing exact clipboard
+        # contents after NSH dispatches the native event. Never retry the action.
+        copy_marker = f"{sentinel}-explicit-copy"
+        self.driver.request({"op": "clipboard_write", "value": copy_marker})
+        if self.driver.request({"op": "clipboard_read"}) != copy_marker:
+            raise AssertionError("The explicit-copy clipboard marker was not installed")
+        # Windows UIA Invoke can return without the expected native result.
+        # Use the existing foreground/geometry/live-hit checked button path
+        # once; retain the exact clipboard comparison and original deadline.
+        mechanism = "verified-pointer" if sys.platform == "win32" else "accessibility-action"
+        observation = {"mechanism": mechanism, "action_returned": False, "clipboard_matches": False}
+        try:
+            if sys.platform == "win32":
+                self.ui(app, "click_button", match=self.match(app, "sender.copyToClipboard", "copy_ticket", role="Button"))
+            else:
+                self.press(app, "sender.copyToClipboard", "copy_ticket", role="Button")
+            observation["action_returned"] = True
+
+            def copied():
+                value = self.driver.request({"op": "clipboard_read"})
+                observation.update(clipboard_matches=value == ticket,
+                                   clipboard_marker_retained=value == copy_marker,
+                                   clipboard_utf8_bytes=len(value.encode("utf-8")))
+                return observation["clipboard_matches"]
+
+            wait_for("explicit copy of the actual native sender ticket", copied, timeout=5)
+        except Exception:
+            # The application status is supplementary evidence, not a proof
+            # of clipboard success. Never record the ticket or clipboard text.
+            try:
+                observation["copied_status_visible"] = bool(self.find(
+                    app, "sender.ticketCopied", "workspace-status", scroll=False))
+            except Exception:
+                observation["copied_status_visible"] = None
+            self.report.setdefault("explicit_copy_failures", []).append(observation)
+            raise
         self.press(app, "sender.saveTicket", "save_ticket", role="Button")
         return ticket
 
@@ -504,8 +541,15 @@ class Acceptance:
         self.quit(app)
         self.launch(app)
         self.navigate(app, "history")
-        if not self.find(app, identifier="history-name", name=self.fixtures["large"].name, scroll=True):
-            raise AssertionError("The restarted history UI did not restore the received item")
+        # The native accessibility tree may expose the whole row as one
+        # button (not its visual text children). Require the exact persisted
+        # completed receiver entry, including its full accessible row name.
+        label = completed_receive_history_label(
+            entries, self.fixtures["large"].name, self.text(app, "workspace.details"),
+            self.text(app, "receive"), self.text(app, "state.completed"))
+        item = self.find(app, identifier="history-details", name=label, scroll=True, role="Button", exact_id=True)
+        if not item or item.get("id") != "history-details" or item.get("name") != label or item.get("role") != "Button":
+            raise AssertionError("The restarted history UI did not restore the exact received item")
         self.capture(app, "history-after-restart")
         self.press(app, "history.clear", "clear-history-confirm", role="Button")
         wait_for("the visible history clear confirmation", lambda: self.find(app, "workspace.keepHistory", "keep-history", scroll=True, role="Button"))
@@ -527,7 +571,7 @@ class Acceptance:
         self.reveal(app, "diagnostics.action", "diagnostics", "workspace.advancedSettings", "settings-more")
         self.press(app, "diagnostics.action", "diagnostics", role="Button")
         report = wait_for("a real diagnostic report", lambda: self.value(app, "diagnostics.action", "diagnostics-report"))
-        if "0.13" not in report or not report.strip():
+        if not sendmer_version_matches(report, locked_sendmer_version(self.repo / "Cargo.lock")):
             raise AssertionError("The diagnostic report lacks the real sendmer runtime version")
         destination = self.output / "diagnostics-export"
         destination.mkdir()

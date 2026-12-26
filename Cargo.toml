@@ -18,7 +18,7 @@ gpui-kit = { version = "0.11.0", default-features = false, features = ["gpui-fas
 nsh-base = { version = "0.7.2", default-features = false }
 nsh-core = "0.7.2"
 nsh-platform-gpui = { version = "0.7.2", default-features = false }
-sendmer = { version = "=0.13.0", default-features = false, features = ["manifest", "persistent-recovery"] }
+sendmer = { version = "=0.14.1", default-features = false, features = ["manifest", "persistent-recovery"] }
 iroh-blobs = "0.105"
 tokio = { version = "1.54.1", features = ["full"] }
 async-channel = "2.5.0"

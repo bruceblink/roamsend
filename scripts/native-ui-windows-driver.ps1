@@ -666,7 +666,45 @@ function Write-PickerObservation([string]$Stage, $Handles) {
     $record | ConvertTo-Json -Compress -Depth 5 | Add-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-picker-observations.jsonl')
 }
 
-function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOption = $false, [bool]$ComboTrigger = $false) {
+function Position-ExplicitButton($Match) {
+    # UIA can label a scrollable child as visible even when its entire real
+    # rectangle is below the native client. Scroll without activating it.
+    for ($step = 0; $step -lt 20; $step++) {
+        if ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle) {
+            throw 'The native button workspace lost its foreground before scrolling.'
+        }
+        $control = Required-Control $Match $false
+        $current = $control.Current
+        $bounds = $current.BoundingRectangle
+        $client = [NativeAcceptanceWin+Rect]::new()
+        $origin = [NativeAcceptanceWin+Point]::new()
+        if ($current.AutomationId -cne $Match.id -or
+            $current.ControlType -ne [Windows.Automation.ControlType]::Button -or
+            $current.ProcessId -ne $script:targetProcess.Id -or $current.IsOffscreen -or
+            -not $current.IsEnabled -or $bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0 -or
+            -not [NativeAcceptanceWin]::GetClientRect($script:handle, [ref]$client) -or
+            -not [NativeAcceptanceWin]::ClientToScreen($script:handle, [ref]$origin)) {
+            throw 'The exact native button cannot be positioned.'
+        }
+        $bottom = $origin.Y + $client.Bottom - $client.Top
+        if ($bounds.Left -lt $origin.X -or $bounds.Right -gt ($origin.X + $client.Right - $client.Left)) {
+            throw 'The native button has unreachable horizontal bounds.'
+        }
+        # Geometry-only evidence, never localized names, clipboard or tickets.
+        $inside = $bounds.Top -ge $origin.Y -and $bounds.Bottom -le $bottom
+        $observation = @{ operation = 'explicit_button_position'; target_id = $Match.id
+            step = $step; inside = $inside; bounds = @{ top = $bounds.Top; bottom = $bounds.Bottom }
+            client = @{ top = $origin.Y; bottom = $bottom } }
+        $observation | ConvertTo-Json -Compress -Depth 4 | Add-Content -Encoding UTF8 (Join-Path $EvidenceDirectory 'windows-picker-observations.jsonl')
+        if ($inside) { return }
+        $delta = if ($bounds.Top -lt $origin.Y) { 120 } else { -120 }
+        Scroll-Main $delta
+        Start-Sleep -Milliseconds 80
+    }
+    throw 'The exact native button could not be positioned inside the client viewport.'
+}
+
+function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOption = $false, [bool]$ComboTrigger = $false, [bool]$PositionExplicit = $false) {
     $expectedRole = if ($PopupOption) { [Windows.Automation.ControlType]::ListItem } elseif ($ComboTrigger) { [Windows.Automation.ControlType]::ComboBox } else { [Windows.Automation.ControlType]::Button }
     $namedTarget = $PopupOption -or $ComboTrigger
     if (($PopupOption -and $ComboTrigger) -or ($namedTarget -and (-not $Match.name -or $PickerAction))) {
@@ -705,6 +743,10 @@ function Click-VerifiedButton($Match, [string]$PickerAction = '', [bool]$PopupOp
     $deadline = [DateTime]::UtcNow.AddSeconds(2)
     while ([NativeAcceptanceWin]::GetForegroundWindow() -ne $script:handle -and [DateTime]::UtcNow -lt $deadline) {
         Start-Sleep -Milliseconds 40
+    }
+    if ($PositionExplicit) {
+        if ($namedTarget -or $PickerAction -or -not $Match.id) { throw 'Invalid explicit button positioning request.' }
+        Position-ExplicitButton $Match
     }
     $control = Resolve-ClickTarget
     $current = $control.Current
@@ -1012,7 +1054,7 @@ function Dispatch($Request) {
             return $true
         }
         'click_button' {
-            Click-VerifiedButton $Request.match
+            Click-VerifiedButton $Request.match '' $false $false $true
             return $true
         }
         'leave_edit' {

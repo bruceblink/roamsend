@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "evidence"
@@ -285,14 +286,105 @@ def headless():
     evidence["progress_cycles"] = cycle_evidence
     (EVIDENCE / "headless-result.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
+def verify_native_markers(output, mode):
+    """Validate only the exact, mode-specific native lifecycle marker stream."""
+    ready = "R0_NATIVE_WINDOW_READY"
+    close = "R0_NATIVE_WINDOW_CLOSE"
+    shutdown = "R0_NATIVE_SHUTDOWN"
+    cancelled = "R0_NATIVE_WORKER_REAPED Cancelled"
+    normal = [
+        ready, "R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_QUIT", shutdown,
+        "R0_NATIVE_WORKER_REAPED Complete(42)",
+    ]
+    pre_ready = "R0_NATIVE_PRE_READY_CLOSE_REQUEST"
+    expected = {
+        "normal": [normal],
+        "cancel": [[ready, "R0_NATIVE_CANCEL_QUIT", shutdown, cancelled]],
+        "system-close": [[ready, close, shutdown, cancelled]],
+        # The pinned backend can deliver readiness after accepted close,
+        # including after shutdown. A late readiness marker does not prove
+        # that no frame was rendered. It must precede the post-loop receipt.
+        "pre-ready-close": [
+            [pre_ready, close, shutdown, cancelled],
+            [pre_ready, close, ready, shutdown, cancelled],
+            [pre_ready, close, shutdown, ready, cancelled],
+        ],
+    }
+    actual = [line for line in output.splitlines() if line.startswith("R0_NATIVE_")]
+    if actual not in expected[mode]:
+        raise RuntimeError(f"{mode}: invalid native marker sequence: {actual!r}")
+
+
 def native():
     verify_locked_sources()
     output = run("native", [BINARY, "--native-smoke"], timeout=60)
-    markers = ["R0_NATIVE_WINDOW_READY", "R0_NATIVE_TOKIO_PROJECTED",
-               "R0_NATIVE_QUIT", "R0_NATIVE_SHUTDOWN"]
-    lines = output.splitlines()
-    assert all(lines.count(marker) == 1 for marker in markers), output
-    assert [lines.index(marker) for marker in markers] == sorted(lines.index(marker) for marker in markers), output
+    verify_native_markers(output, "normal")
+    cancelled = run("native-cancel", [BINARY, "--native-cancel-smoke"], timeout=60)
+    verify_native_markers(cancelled, "cancel")
+    early = run("native-pre-ready-close", [BINARY, "--native-pre-ready-close-smoke"], timeout=60)
+    verify_native_markers(early, "pre-ready-close")
+
+SYSTEM_CLOSE_SCRIPT = """
+on run argv
+    set targetPID to item 1 of argv as integer
+    tell application "System Events"
+        set processMatches to every application process whose unix id is targetPID
+        if (count of processMatches) is not 1 then error "Target process missing or ambiguous"
+        set targetProcess to item 1 of processMatches
+        tell targetProcess
+            if (count of windows) is not 1 then error "Target window missing or ambiguous"
+            set targetWindow to window 1
+            if name of targetWindow is not "RoamSend Rune R0" then error "Unexpected target window"
+            set closeControl to value of attribute "AXCloseButton" of targetWindow
+            if not (exists closeControl) then error "No AXCloseButton"
+            perform action "AXPress" of closeControl
+        end tell
+    end tell
+    return "AX_CLOSE_PRESSED"
+end run
+"""
+
+
+def native_system_close():
+    """Optional, authorized macOS device check. Never clicks another window."""
+    verify_locked_sources()
+    if sys.platform != "darwin":
+        raise RuntimeError("system close check requires a macOS desktop")
+    log = EVIDENCE / "native-system-close.log"
+    action_log = EVIDENCE / "native-system-close-action.log"
+    action_log.unlink(missing_ok=True)
+    with log.open("w", encoding="utf-8") as output:
+        p = subprocess.Popen(
+            [str(BINARY), "--native-system-close-smoke"],
+            cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+        )
+        try:
+            deadline = time.monotonic() + 15
+            while "R0_NATIVE_WINDOW_READY" not in log.read_text():
+                if p.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("native window did not become ready")
+                time.sleep(0.05)
+            action = subprocess.run(
+                ["osascript", "-e", SYSTEM_CLOSE_SCRIPT, str(p.pid)],
+                capture_output=True, text=True, timeout=10, check=False,
+            )
+            action_log.write_text(action.stdout + action.stderr)
+            assert action.returncode == 0 and action.stdout.strip() == "AX_CLOSE_PRESSED", (
+                "System close button not verified; check local Accessibility permissions"
+            )
+            assert p.wait(timeout=5) == 0, "Native process did not exit cleanly"
+        finally:
+            if p.poll() is None:
+                # Reclaim only this probe's child on timeout/failure. This
+                # fallback is never evidence of graceful closure.
+                p.terminate()
+                try:
+                    p.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait()
+    verify_native_markers(log.read_text(), "system-close")
+
 
 if __name__ == "__main__":
     EVIDENCE.mkdir(exist_ok=True)
@@ -300,5 +392,7 @@ if __name__ == "__main__":
         headless()
     elif sys.argv[1:] == ["native"]:
         native()
+    elif sys.argv[1:] == ["native-system-close"]:
+        native_system_close()
     else:
-        raise SystemExit("usage: verify.py headless|native")
+        raise SystemExit("usage: verify.py headless|native|native-system-close")

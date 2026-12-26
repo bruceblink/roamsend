@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from native_ui_linux import LinuxDriver, Atspi, GLib
 from native_acceptance_state import preferences_match, display_preferences_match
+from test_native_x11 import X11ChooserEnumerationRegression  # included in this CI suite
 
 
 class Node:
@@ -238,30 +239,6 @@ class ChooserRegression(unittest.TestCase):
             visible.return_value = {"30"}
             self.assertTrue(self.driver.chooser_closed(42, "20", 77))
 
-    def test_window_enumeration_failure_is_not_dismissal(self):
-        from types import SimpleNamespace
-        with patch("native_ui_linux.subprocess.run") as run:
-            run.return_value = SimpleNamespace(returncode=1, stdout="", stderr="")
-            self.assertEqual(self.driver.visible_chooser_windows(77), set())
-            run.return_value = SimpleNamespace(returncode=1, stdout="", stderr="Cannot open display")
-            with self.assertRaisesRegex(RuntimeError, "Cannot verify"):
-                self.driver.visible_chooser_windows(77)
-            run.return_value = SimpleNamespace(returncode=0, stdout="20\n30\n", stderr="")
-            self.assertEqual(self.driver.visible_chooser_windows(77), {"20", "30"})
-
-    def test_window_enumeration_retries_partial_x11_results(self):
-        from types import SimpleNamespace
-        complete = SimpleNamespace(returncode=0, stdout="20\n30\n", stderr="")
-        partial = SimpleNamespace(returncode=0, stdout="30\n", stderr="BadWindow")
-        vanished = SimpleNamespace(returncode=1, stdout="", stderr="BadWindow")
-        with patch("native_ui_linux.subprocess.run", side_effect=[partial, vanished, complete]) as run, \
-             patch("native_ui_linux.time.sleep"):
-            self.assertEqual(self.driver.visible_chooser_windows(77), {"20", "30"})
-            self.assertEqual(run.call_count, 3)
-        with patch("native_ui_linux.subprocess.run", return_value=partial), \
-             patch("native_ui_linux.time.sleep"), self.assertRaisesRegex(RuntimeError, "x11_diagnostic"):
-            self.driver.visible_chooser_windows(77)
-
     def test_chooser_location_stability_restarts_after_a_changed_sample(self):
         elapsed = [0.0]
         path = "/fixture/dir"
@@ -320,6 +297,34 @@ class ChooserRegression(unittest.TestCase):
                  patch.object(self.driver, "elements", side_effect=lambda roots: iter(nodes)), \
                  patch.object(Atspi.Text, "get_text", side_effect=values):
                 self.assertEqual(self.driver.focused_chooser_location(object()), expected)
+
+    def test_directory_browse_initialization_requires_live_enabled_response(self):
+        self.driver.request_journal = None
+        dialog, button = object(), object()
+        with patch("native_ui_linux.run", return_value="20") as run, \
+             patch.object(self.driver, "find_in", return_value=button), \
+             patch.object(self.driver, "summary", side_effect=[
+                 {"enabled": False, "offscreen": False},
+                 {"enabled": True, "offscreen": False},
+             ]), patch("native_ui_linux.time.sleep"):
+            self.driver.prepare_directory_chooser(lambda: dialog, "20", "Select")
+            run.assert_any_call("xdotool", "key", "--clearmodifiers", "alt+Home")
+            self.assertEqual([c.args for c in run.call_args_list if "key" in c.args],
+                             [("xdotool", "key", "--clearmodifiers", "alt+Home")])
+        with patch("native_ui_linux.run", return_value="wrong") as run:
+            with self.assertRaisesRegex(RuntimeError, "does not own keyboard focus"):
+                self.driver.prepare_directory_chooser(lambda: dialog, "20", "Select")
+            run.assert_called_once_with("xdotool", "getwindowfocus", check=False)
+
+    def test_directory_browse_initialization_fails_if_response_stays_disabled(self):
+        self.driver.request_journal = None
+        with patch("native_ui_linux.run", return_value="20"), \
+             patch.object(self.driver, "find_in", return_value=object()), \
+             patch.object(self.driver, "summary", return_value={"enabled": False, "offscreen": False}), \
+             patch("native_ui_linux.time.monotonic", side_effect=[0, 0, 4]), \
+             patch("native_ui_linux.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "response remained unavailable"):
+                self.driver.prepare_directory_chooser(lambda: object(), "20", "Select")
 
     def test_closed_chooser_can_restore_requester_foreground(self):
         self.driver.request_journal = None

@@ -1,24 +1,27 @@
 #![forbid(unsafe_code)]
 
 mod progress_fixture;
+mod worker;
 
 use rune::{App, AppSpec, Cx, El, TextEdit, Tx, col, el, text};
 use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc::{Receiver, TryRecvError, sync_channel},
-    },
+    rc::Rc,
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
 static NATIVE_SMOKE: AtomicBool = AtomicBool::new(false);
 static NATIVE_READY: AtomicBool = AtomicBool::new(false);
+static NATIVE_CANCEL: AtomicBool = AtomicBool::new(false);
+static NATIVE_MANUAL_CLOSE: AtomicBool = AtomicBool::new(false);
+static NATIVE_PRE_READY_CLOSE: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Default, PartialEq, Eq)]
 enum WorkerStatus {
     #[default]
     Pending,
     Complete(u64),
+    Cancelled,
     Failed,
 }
 
@@ -30,7 +33,9 @@ struct State {
     read_only: TextEdit,
     disabled: TextEdit,
     progress: progress_fixture::Stage,
-    completion: Option<Receiver<Result<u64, String>>>,
+    supervisor: Rc<worker::Supervisor>,
+    closing: bool,
+    completion: Option<worker::Client>,
     quit_after: Option<Instant>,
 }
 
@@ -54,49 +59,42 @@ impl State {
             read_only: TextEdit::new("fixed local sample"),
             disabled: TextEdit::new("unavailable local sample"),
             progress: progress_fixture::Stage::default(),
+            supervisor: Rc::new(worker::Supervisor::default()),
+            closing: false,
             completion: None,
             quit_after: None,
         }
     }
 }
 
-fn launch_worker(wake: impl FnOnce() + Send + 'static) -> Receiver<Result<u64, String>> {
-    let (sender, receiver) = sync_channel(1);
-    std::thread::spawn(move || {
-        // Native smoke must exercise a wake *after* the actual first frame.
-        if NATIVE_SMOKE.load(Ordering::Acquire) {
-            let deadline = Instant::now() + Duration::from_secs(15);
-            while !NATIVE_READY.load(Ordering::Acquire) {
-                if Instant::now() >= deadline {
-                    if sender
-                        .send(Err("native first frame timed out".into()))
-                        .is_ok()
-                    {
-                        wake();
-                    }
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
+fn setup(state: &mut State, wake: rune::Waker) {
+    if state.closing || state.completion.is_some() {
+        return;
+    }
+    if !NATIVE_SMOKE.load(Ordering::Acquire) {
+        state.supervisor.ready();
+    }
+    match state.supervisor.start(move || wake()) {
+        Ok(client) => state.completion = Some(client),
+        Err(error) => {
+            eprintln!("R0 worker startup failed: {error}");
+            state.worker = WorkerStatus::Failed;
         }
-        let result = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .map(|runtime| {
-                runtime.block_on(async {
-                    tokio::task::yield_now().await;
-                    42
-                })
-            })
-            .map_err(|error| error.to_string());
-        if sender.send(result).is_ok() {
-            wake();
-        }
-    });
-    receiver
+    }
 }
 
-fn setup(state: &mut State, wake: rune::Waker) {
-    state.completion = Some(launch_worker(move || wake()));
+fn close_scope(state: &mut State) {
+    if state.closing {
+        return;
+    }
+    state.closing = true;
+    state.quit_after = None;
+    // Invalidate UI projection before signalling cancellation; never join on the UI thread.
+    drop(state.completion.take());
+    if state.worker == WorkerStatus::Pending {
+        state.worker = WorkerStatus::Cancelled;
+    }
+    state.supervisor.cancel();
 }
 
 fn editable_text(state: &mut State) -> &mut TextEdit {
@@ -134,20 +132,42 @@ fn probe_switch(state: &State) -> El {
 }
 
 fn drain_completion(state: &mut State) -> bool {
-    let Some(result) = state.completion.as_ref().map(Receiver::try_recv) else {
+    if state.closing {
+        return false;
+    }
+    let Some(result) = state.completion.as_mut().and_then(worker::Client::drain) else {
         return false;
     };
     state.worker = match result {
-        Ok(Ok(value)) => WorkerStatus::Complete(value),
-        Ok(Err(_)) | Err(TryRecvError::Disconnected) => WorkerStatus::Failed,
-        Err(TryRecvError::Empty) => return false,
+        worker::Terminal::Complete(value) => WorkerStatus::Complete(value),
+        worker::Terminal::Cancelled => WorkerStatus::Cancelled,
+        worker::Terminal::Failed => WorkerStatus::Failed,
     };
-    state.completion = None;
+    drop(state.completion.take());
     true
 }
 
 fn poll(state: &mut State, _: f64, tx: &mut Tx) -> bool {
+    if state.closing {
+        return false;
+    }
     let changed = drain_completion(state);
+    if NATIVE_MANUAL_CLOSE.load(Ordering::Acquire) || NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire)
+    {
+        // Never request a quit from this poll hook. The external system close
+        // button or native-created hook owns the close request.
+        return changed;
+    }
+    if NATIVE_CANCEL.load(Ordering::Acquire) {
+        // Keep the first-frame gate closed; the native loop drives a real quit while pending.
+        if NATIVE_READY.load(Ordering::Acquire) {
+            println!("R0_NATIVE_CANCEL_QUIT");
+            tx.quit();
+        } else {
+            tx.wake_after(Duration::from_millis(10));
+        }
+        return changed;
+    }
     if NATIVE_SMOKE.load(Ordering::Acquire) {
         if changed && state.worker == WorkerStatus::Complete(42) {
             println!("R0_NATIVE_TOKIO_PROJECTED");
@@ -174,6 +194,7 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
             rune_components::NoticeTone::Success,
             "Tokio result complete (42)",
         ),
+        WorkerStatus::Cancelled => (rune_components::NoticeTone::Info, "Tokio worker cancelled"),
         WorkerStatus::Complete(_) | WorkerStatus::Failed => {
             (rune_components::NoticeTone::Error, "Tokio worker failed")
         }
@@ -277,11 +298,33 @@ fn view(state: &State, _: &mut Cx<State>) -> El {
 }
 
 fn main() {
+    // Rune defaults to fast process exit, even for try_run. This probe owns
+    // a coordinator that must be joined and checked after the event loop returns.
+    rune::orderly_exit();
+    let cancel_smoke = std::env::args().any(|arg| arg == "--native-cancel-smoke");
+    let manual_close = std::env::args().any(|arg| arg == "--native-system-close-smoke");
+    let pre_ready_close = std::env::args().any(|arg| arg == "--native-pre-ready-close-smoke");
+    let complete_smoke = std::env::args().any(|arg| arg == "--native-smoke");
+    if [cancel_smoke, manual_close, pre_ready_close, complete_smoke]
+        .into_iter()
+        .filter(|enabled| *enabled)
+        .count()
+        > 1
+    {
+        eprintln!("R0 native smoke modes are mutually exclusive");
+        std::process::exit(2);
+    }
+    NATIVE_CANCEL.store(cancel_smoke, Ordering::Release);
+    NATIVE_MANUAL_CLOSE.store(manual_close, Ordering::Release);
+    NATIVE_PRE_READY_CLOSE.store(pre_ready_close, Ordering::Release);
     NATIVE_SMOKE.store(
-        std::env::args().any(|arg| arg == "--native-smoke"),
+        cancel_smoke || manual_close || pre_ready_close || complete_smoke,
         Ordering::Release,
     );
-    App::new(AppSpec {
+    let supervisor = Rc::new(worker::Supervisor::default());
+    let setup_owner = supervisor.clone();
+    let ready_owner = supervisor.clone();
+    let app = App::new(AppSpec {
         setup: Some(setup),
         poll: Some(poll),
         ..AppSpec::new("RoamSend Rune R0", (560.0, 360.0), State::default, view)
@@ -290,253 +333,91 @@ fn main() {
         full_size_content: false,
         ..rune::Chrome::DEFAULT
     })
-    .on_ready(|_| {
+    .on_ready(move |_| {
         if NATIVE_SMOKE.load(Ordering::Acquire) {
             NATIVE_READY.store(true, Ordering::Release);
             println!("R0_NATIVE_WINDOW_READY");
+            if !NATIVE_CANCEL.load(Ordering::Acquire)
+                && !NATIVE_MANUAL_CLOSE.load(Ordering::Acquire)
+                && !NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire)
+            {
+                ready_owner.ready();
+            }
         }
     })
-    .on_quit(|_, _| {
+    .on_close(|state, _| {
+        if NATIVE_MANUAL_CLOSE.load(Ordering::Acquire)
+            || NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire)
+        {
+            println!("R0_NATIVE_WINDOW_CLOSE");
+        }
+        close_scope(state);
+    })
+    .on_quit(|state, _| {
+        close_scope(state);
         if NATIVE_SMOKE.load(Ordering::Acquire) {
             println!("R0_NATIVE_SHUTDOWN");
         }
     })
-    .run();
+    .on_quit_cleanup(worker::EXIT_BUDGET, |state, token, _| {
+        state.supervisor.after_worker_joined(move || token.finish());
+    });
+    // A native host initialization callback runs before its first ready
+    // callback. Admit a synthetic worker and enqueue the close request here.
+    // Marker verification must distinguish the request from actual closure.
+    let opener = app.handle();
+    let result = app
+        .init(move || {
+            let mut state = State {
+                supervisor: setup_owner,
+                ..State::default()
+            };
+            if NATIVE_PRE_READY_CLOSE.load(Ordering::Acquire) {
+                match state.supervisor.start(|| {}) {
+                    Ok(client) => {
+                        state.completion = Some(client);
+                        println!("R0_NATIVE_PRE_READY_CLOSE_REQUEST");
+                        opener.close();
+                    }
+                    Err(error) => {
+                        eprintln!("R0 pre-ready worker startup failed: {error}");
+                        state.worker = WorkerStatus::Failed;
+                        opener.close();
+                    }
+                }
+            }
+            state
+        })
+        .try_run();
+
+    // The event loop has returned, including headless and startup-error paths.
+    // Finish the coordinator, not just the Rune cleanup token.
+    match supervisor.finish() {
+        Ok(Some(receipt)) => {
+            if !receipt.joined || receipt.wake_failed || receipt.delivery == worker::Delivery::Full
+            {
+                eprintln!("R0 worker cleanup failed: {receipt:?}");
+                std::process::exit(1);
+            }
+            if NATIVE_SMOKE.load(Ordering::Acquire) {
+                println!("R0_NATIVE_WORKER_REAPED {:?}", receipt.terminal);
+            }
+        }
+        Ok(None) if !NATIVE_SMOKE.load(Ordering::Acquire) => {}
+        Ok(None) => {
+            eprintln!("R0 native smoke missing worker receipt");
+            std::process::exit(1);
+        }
+        Err(error) => {
+            eprintln!("R0 worker cleanup failed: {error}");
+            std::process::exit(1);
+        }
+    }
+    if let Err(error) = result {
+        eprintln!("R0 Rune host failed: {error}");
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use rune::rune_a11y::{Node, NodeId, Role, TreeUpdate};
-    use rune::{Env, Ime, Runtime};
-
-    fn text_input_node<'a>(tree: &'a TreeUpdate, parent: &Node) -> Option<(NodeId, &'a Node)> {
-        for child_id in parent.children() {
-            let Some((id, child)) = tree.nodes.iter().find(|(id, _)| id == child_id) else {
-                continue;
-            };
-            if child.role() == Role::TextInput {
-                return Some((*id, child));
-            }
-            if let Some(input) = text_input_node(tree, child) {
-                return Some(input);
-            }
-        }
-        None
-    }
-
-    #[test]
-    fn tokio_completion_wakes_and_projects_once() {
-        let (sender, receiver) = sync_channel(1);
-        let mut state = State {
-            completion: Some(launch_worker(move || sender.send(()).unwrap())),
-            ..State::default()
-        };
-        receiver.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(drain_completion(&mut state));
-        assert_eq!(state.worker, WorkerStatus::Complete(42));
-        assert!(!drain_completion(&mut state));
-    }
-
-    #[test]
-    fn rune_pointer_event_updates_state() {
-        use rune::rune_a11y::{Role, Toggled};
-        let mut runtime = rune::Runtime::new(
-            State::default(),
-            view,
-            (560.0, 360.0),
-            rune::Env {
-                system_dark: true,
-                scale: 1.0,
-            },
-        );
-        runtime.frame(0.0);
-        let tree = runtime.accessibility_tree();
-        let toggle = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.author_id() == Some("probe-toggle"))
-            .map(|(_, node)| node)
-            .unwrap();
-        assert_eq!(toggle.role(), Role::Switch);
-        assert_eq!(toggle.toggled(), Some(Toggled::False));
-        let (x, y) = runtime.find("probe-toggle").unwrap();
-        runtime.pointer_down(x, y);
-        runtime.pointer_up(x, y);
-        runtime.frame(1.0 / 60.0);
-        assert!(runtime.state.toggled);
-        assert!(runtime.find("probe-toggle-on").is_some());
-        let tree = runtime.accessibility_tree();
-        let toggle = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.author_id() == Some("probe-toggle"))
-            .map(|(_, node)| node)
-            .unwrap();
-        assert_eq!(toggle.role(), Role::Switch);
-        assert_eq!(toggle.toggled(), Some(Toggled::True));
-    }
-
-    #[test]
-    fn component_notice_tracks_worker_terminal_status_at_one_stable_key() {
-        use rune::rune_a11y::{Live, Role};
-        let mut runtime = Runtime::new(
-            State::default(),
-            view,
-            (560.0, 360.0),
-            Env {
-                system_dark: true,
-                scale: 1.0,
-            },
-        );
-        runtime.frame(0.0);
-        let tree = runtime.accessibility_tree();
-        let (status_id, status) = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.author_id() == Some("worker-status"))
-            .unwrap();
-        assert_eq!(status.role(), Role::Status);
-        assert_eq!(status.live(), Some(Live::Polite));
-        assert_eq!(status.label(), Some("Tokio result pending"));
-        let status_id = *status_id;
-
-        for (state, expected) in [
-            (WorkerStatus::Complete(42), "Tokio result complete (42)"),
-            (WorkerStatus::Failed, "Tokio worker failed"),
-        ] {
-            runtime.update(|current, _| current.worker = state);
-            runtime.frame(0.1);
-            let tree = runtime.accessibility_tree();
-            let (id, status) = tree
-                .nodes
-                .iter()
-                .find(|(_, node)| node.author_id() == Some("worker-status"))
-                .unwrap();
-            assert_eq!(*id, status_id);
-            assert_eq!(status.role(), Role::Status);
-            assert_eq!(status.live(), Some(Live::Polite));
-            assert_eq!(status.label(), Some(expected));
-        }
-    }
-
-    #[test]
-    fn disconnected_worker_is_terminal() {
-        let (sender, receiver) = sync_channel(1);
-        drop(sender);
-        let mut state = State {
-            completion: Some(receiver),
-            ..State::default()
-        };
-        assert!(drain_completion(&mut state));
-        assert_eq!(state.worker, WorkerStatus::Failed);
-        assert!(!drain_completion(&mut state));
-    }
-
-    #[test]
-    fn shared_text_input_preserves_edit_read_only_and_disabled_semantics() {
-        use rune::rune_a11y::Action;
-
-        let mut runtime = Runtime::new(
-            State {
-                read_only: TextEdit::new("fixed sample"),
-                disabled: TextEdit::new("unavailable sample"),
-                ..State::default()
-            },
-            view,
-            (560.0, 360.0),
-            Env {
-                system_dark: true,
-                scale: 1.0,
-            },
-        );
-        runtime.frame(0.0);
-
-        for (key, read_only, disabled) in [
-            ("probe-editable", false, false),
-            ("probe-readonly", true, false),
-            ("probe-disabled", false, true),
-        ] {
-            let tree = runtime.accessibility_tree();
-            let node = tree
-                .nodes
-                .iter()
-                .find(|(_, node)| node.author_id() == Some(key))
-                .map(|(_, node)| node)
-                .unwrap_or_else(|| panic!("missing TextInput container {key}"));
-            assert_eq!(node.role(), Role::Group, "{key} container");
-            let (_, editor) = text_input_node(&tree, node)
-                .unwrap_or_else(|| panic!("missing text editor under {key}"));
-            assert_eq!(editor.is_read_only(), read_only || disabled, "{key}");
-            assert_eq!(editor.is_disabled(), disabled, "{key}");
-            assert_eq!(
-                editor.supports_action(Action::SetValue),
-                !read_only && !disabled,
-                "{key} SetValue availability"
-            );
-        }
-
-        runtime.update(|_, tx| tx.focus("probe-editable", true));
-        runtime.frame(0.016);
-        runtime.ime(Ime::Preedit(
-            "ni".into(),
-            Some(("ni".len(), "ni".len())),
-            Vec::new(),
-        ));
-        runtime.frame(0.032);
-        assert!(
-            runtime.state.editable.text.is_empty(),
-            "preedit remains uncommitted"
-        );
-        runtime.ime(Ime::Commit("你好 e\u{301} 🧪".into()));
-        runtime.frame(0.048);
-        assert_eq!(runtime.state.editable.text, "你好 e\u{301} 🧪");
-
-        runtime.update(|_, tx| tx.focus("probe-readonly", true));
-        runtime.frame(0.064);
-        let tree = runtime.accessibility_tree();
-        let read_only_container = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.author_id() == Some("probe-readonly"))
-            .map(|(_, node)| node)
-            .expect("read-only input container stays in the accessibility tree");
-        let (read_only_id, read_only_editor) = text_input_node(&tree, read_only_container)
-            .expect("read-only editor stays in the accessibility tree");
-        assert_eq!(tree.focus, read_only_id, "read-only input stays focusable");
-        assert_eq!(read_only_editor.value(), Some("fixed sample"));
-        runtime.ime(Ime::Preedit(
-            "hànzì".into(),
-            Some(("hànzì".len(), "hànzì".len())),
-            Vec::new(),
-        ));
-        runtime.frame(0.080);
-        runtime.ime(Ime::Commit("汉字".into()));
-        runtime.frame(0.096);
-        assert_eq!(runtime.state.read_only.text, "fixed sample");
-        let tree = runtime.accessibility_tree();
-        let read_only_container = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.author_id() == Some("probe-readonly"))
-            .map(|(_, node)| node)
-            .expect("read-only input container remains visible");
-        let (_, read_only_editor) =
-            text_input_node(&tree, read_only_container).expect("read-only editor remains visible");
-        assert_eq!(read_only_editor.value(), Some("fixed sample"));
-
-        runtime.update(|_, tx| tx.focus("probe-disabled", true));
-        runtime.frame(0.112);
-        let tree = runtime.accessibility_tree();
-        let disabled_container = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.author_id() == Some("probe-disabled"))
-            .map(|(_, node)| node)
-            .expect("disabled input container remains visible");
-        let (disabled_id, disabled_editor) =
-            text_input_node(&tree, disabled_container).expect("disabled editor remains visible");
-        assert_ne!(tree.focus, disabled_id, "disabled input cannot take focus");
-        assert!(!disabled_editor.supports_action(Action::Focus));
-    }
-}
+mod tests;

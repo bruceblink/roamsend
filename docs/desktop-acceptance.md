@@ -484,6 +484,40 @@ CI 上传的 evidence 目录会排除 fixture、received、cache、downloads 和
 - sendmer 0.13.0 正式依赖尚未包含已合并的 TM1 单文件修复。未改变依赖、协议或验收门禁，
   新 head 的真实原生验收及代码、安全审查尚待完成。
 
+### 2026-12-08 GTK Portal 目录浏览初始化与主线验收
+
+- [PR #7](https://github.com/bruceblink/roamsend/pull/7) 已合并，main
+  `2a050cf6dfde11746c296f049b369288ab31b37d` 的 tree 为
+  `309b635f62a22e8bf6b1714c3eaf1bccfa0c42dc`，与候选 head `fd796fc662210aba8952395fd8d1a345ba028e83` 一致。
+  [PR CI 47836165623](https://github.com/bruceblink/roamsend/actions/runs/47836165623) 和
+  [main CI 47950931704](https://github.com/bruceblink/roamsend/actions/runs/47950931704) 均未通过：
+  Windows 原生功能 5/12、Linux 4/12，macOS job 通过，Windows/Linux 各 22/22 比较完成但需逐图复核。
+  合并不等于验收。继续保留 P0 原生门禁。
+- PR CI 的原始 ZIP 摘要已实测并与 GitHub metadata 匹配：
+  [Windows 16068287790](https://github.com/bruceblink/roamsend/actions/runs/47836165623/artifacts/16068287790)
+  `8dc2f212053132da585edc5a3f6b097bb9b30e88b9b387725f326c52314d6248`；
+  [Linux 16068251602](https://github.com/bruceblink/roamsend/actions/runs/47836165623/artifacts/16068251602)
+  `6e4952f0457b4511d65ebbffbffa726e60dd0adc0210a5a96a10baad647880e6`；
+  [macOS 16067401263](https://github.com/bruceblink/roamsend/actions/runs/47836165623/artifacts/16067401263)
+  `9fd3abcac61cd98b990cb020e0643ef7bd0754444c8a44a229e5013dd073410a`。
+- Linux 原始日志确认同一远端节点的重复观察去重成功，路径匹配及两个文件源选择通过。
+  接收目录和诊断目录在 Return 后仍停留于 GTK chooser，真实自定义确认按钮 raw_enabled=false。
+  Windows 分块大小设置和重启持久化通过，文件传输仍失败于 sendmer manifest 导出；
+  已合并的 sendmer 核心修复尚未进入正式发行版本。
+- 对照复现：锁定的 gpui-fast-linux 0.1.19 使用 XDG Portal OpenFile，目录请求不设置 current_folder。
+  在 Sprites Ubuntu 26.04.1 上，以真实 GTK portal、同类自定义确认标签、无初始目录和 Unicode 目录执行。
+  未初始化浏览时未收到成功响应；先按 GTK 的 Alt+Home 再输入并提交路径，实际返回码 0、URI 完全匹配。
+  该实验支持先初始化浏览模式的修复，不推断所有 GTK 版本内部状态完全一致。
+- 新候选：仅目录选择在已核验的前台模态内执行 Alt+Home，等待真实确认按钮启用后
+  才进入原有 Ctrl+L、稳定路径回读、焦点复查、提交、模态关闭与结果校验流程。
+  不强制点击禁用按钮、不关闭沙箱、不修改传输层或延长原有提交期限。
+- 新增独立真实 XDG Portal 回归：不设置 current_folder，分别使用 Save to folder: 和
+  Choose a folder for the diagnostic report 标签，验证真实返回码 0、精确 Unicode 目录 URI
+  及原模态消失。隔离环境实测 GTK/portal 4/4，Linux 驱动 29/29、便携 Windows 回归 5/5，
+  真实回归报告 SHA-256 `9ba776fe05cb9fe2295d1d65438d504244ca72e1d4daa97ae7e296a28a163013`。
+  `/dev/fuse` 权限警告仍存在，但非沙箱化 fixture 请求实际成功；未放宽平台保护。
+  独立 fixture 不代替 RoamSend 应用完整验收，CI 新 head 尚需验证。
+
 ## 6. 视觉与平台固有限制
 
 最终截图按 [design-qa.md](../design-qa.md) 逐对复核。每个页面、尺寸、locale、theme 的结果单独填写。字体、布局、颜色、阴影和交互分别判断，不能以静态代码尺寸值代替原生像素。
@@ -577,3 +611,42 @@ AX 探针保留实际控件树、可执行 Action、可写 Value、窗口边界�
 | 可声明完成的范围 | `pending`：按已执行的平台与场景填写，不能只写“桌面全部通过” |
 
 缺陷记录使用以下字段：`编号 / 严重程度 / 候选 SHA / 平台 / 前置状态 / 实际操作 / 预期与实际 / 原始证据 / 修复 SHA / 复验结果`。失败用例、明确平台差异和未执行场景分别记录，不互相抵消。
+
+
+### 2026-12-25 TM1 单文件导出修复候选
+
+- 现有主线 `58b59bbe8abe340c66ce6141474f56acee51e503` 的
+  [Windows CI](https://github.com/bruceblink/roamsend/actions/runs/51521615050/job/159226527041)
+  与 R0 候选
+  [Windows CI](https://github.com/bruceblink/roamsend/actions/runs/51719949763/job/159883952908)
+  均记录 `Filesystem / Exporting` 与 `unable to export transfer manifest`。
+  实际接收失败，不只是 UI 等待超时。
+- 当前 crates.io 正式版本 [sendmer 0.14.1](https://crates.io/crates/sendmer/0.14.1) 已发布，
+  包 SHA-256 为 `fda5aa20c522eb5e5321f24e92f7a7d1ffcdf085b45a7da6a33480b033a1f01e`。
+  对比已锁定的 0.13.0，0.14.1 的 `commit_staged_export_path` 按 manifest 的明确根类型
+  验证普通文件或目录，继续拒绝符号链接和覆盖。锁定依赖只更新 sendmer 本身。
+  新增独立进程 TM1 单文件传输回归，检查真实输出字节、SHA-256 和终态事件；
+  原有 legacy 双接收和 TM1 目录回归保留。
+- Linux portal 目录确认按钮禁用与 TM1 导出是两个独立阻塞。复核此前
+  [PR #8](https://github.com/bruceblink/roamsend/pull/8) 固定 head
+  `79a128b4b8caf65c8466d72d45136df57625ab8f` 的
+  [实际 Linux CI](https://github.com/bruceblink/roamsend/actions/runs/47954362179/job/147100395721)
+  及 native-ui-Linux artifact 16120452881：两次真实目录 chooser 初始化后确认按钮已启用，
+  路径回读和提交完成；诊断导出通过。文件接收随后因同一 Filesystem / Exporting 错误失败。
+  将该候选的 GTK 初始化、真实 portal 夹具和确定性回归完整并入当前修复候选。
+  当前本地缺 AT-SPI typelib；Python 编译和 shell 语法正常，不冒充原生验收。
+- 此候选不改变 Rune R0、TM1 协议或任何既有 CI 门禁。完整原生功能、跨平台构建与
+  依赖升级验收以当前候选 CI 为准，不预先声明通过。PR #8 与 #12 原分支未修改。
+
+### 2026-12-26 集中整合与实际失败修复
+
+- #13 的 Windows/Linux 原始 job 159904322916 与 159904323190 显示单文件/目录选择和导出已
+  跨过早期故障，但部分用例在显式复制真实票据及诊断版本断言失败。诊断检查此前硬编码 0.13.0；
+  改为从当前 `Cargo.lock` 唯一 sendmer 记录并按完整 `sendmer=` 字段精确比较，不接受缺失、
+  重复或部分匹配，不放宽诊断断言。
+- 原生 Copy 动作为异步事件，不以驱动返回值证明完成。自动复制启用时有界等待精确票据；
+  禁用时仍检查初始标记未被改写。显式复制前写入并回读第二个唯一标记，再点击一次、在 5 秒内
+  观察真实剪贴板精确等于 sender ticket；禁止重试点击、写入票据作为测试补偿或接受其他内容。
+  此修复针对实际失败点，是否解决全部平台原生问题以新一轮 CI 为准。
+- 新增便携正负回归，以合成延迟和始终未复制模拟真实驱动异步边界；不能替代真实 Windows/Linux。
+  原有 NSH/GPUI 截图、真实传输、焦点、沙箱、剪贴板恢复、结果和错误恢复检查全部保留。

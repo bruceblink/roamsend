@@ -181,6 +181,16 @@ fn worker_receiver() {
 /// 核对实际桌面传输适配器。首次发送完成后，同一票据可服务第二个进程。
 #[test]
 fn adapter_transfers_a_file_and_forwards_transfer_events() {
+    verify_single_file_roundtrip(false);
+}
+
+/// The desktop enables TM1 for single files as well as directories.
+#[test]
+fn adapter_transfers_manifest_single_file_and_forwards_transfer_events() {
+    verify_single_file_roundtrip(true);
+}
+
+fn verify_single_file_roundtrip(manifest_mode: bool) {
     let source_dir = tempdir().expect("create source directory");
     let output_dir = tempdir().expect("create output directory");
     let source_file = source_dir.path().join("adapter-e2e.txt");
@@ -195,6 +205,7 @@ fn adapter_transfers_a_file_and_forwards_transfer_events() {
         .env(WORKER_MODE, "sender")
         .env(SOURCE_PATH, &source_file)
         .env(TICKET_PATH, &ticket_path)
+        .env(MANIFEST_MODE, if manifest_mode { "1" } else { "0" })
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit())
@@ -210,7 +221,12 @@ fn adapter_transfers_a_file_and_forwards_transfer_events() {
         thread::sleep(Duration::from_millis(100));
     }
 
-    for name in ["first", "second"] {
+    let targets: &[&str] = if manifest_mode {
+        &["first"]
+    } else {
+        &["first", "second"]
+    };
+    for &name in targets {
         let target = output_dir.path().join(name);
         fs::create_dir(&target).expect("create separate receive directory");
         let receiver_status = Command::new(&test_binary)
@@ -232,7 +248,7 @@ fn adapter_transfers_a_file_and_forwards_transfer_events() {
             "receive output hash must match the source hash"
         );
 
-        if name == "first" {
+        if !manifest_mode && name == "first" {
             let deadline = Instant::now() + test_timeout();
             while !ticket_path.with_extension("completed").exists() {
                 assert!(

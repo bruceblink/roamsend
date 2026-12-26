@@ -18,7 +18,7 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
 
-from native_x11 import client_geometry, clipboard_owner
+from native_x11 import client_geometry, clipboard_owner, visible_chooser_windows
 
 
 def run(*args: str, timeout: float = 8, check: bool = True) -> str:
@@ -530,36 +530,7 @@ class LinuxDriver:
                 continue
         return None
 
-    @staticmethod
-    def visible_chooser_windows(owner: int) -> set[str]:
-        # X11 windows can disappear while xdotool recursively queries their
-        # properties. Retry only the read, never the submit/cancel action.
-        # A failed or partial enumeration is not evidence of dismissal.
-        last_failure = "unknown"
-        for attempt in range(3):
-            try:
-                result = subprocess.run(
-                    ["xdotool", "search", "--onlyvisible", "--pid", str(owner)],
-                    capture_output=True, text=True, timeout=0.35, check=False,
-                )
-            except subprocess.TimeoutExpired:
-                last_failure = "query_timeout"
-            else:
-                windows = result.stdout.split()
-                stderr = result.stderr.strip()
-                if result.returncode == 1 and not windows and not stderr:
-                    return set()  # xdotool reports no matches with exit status 1.
-                if (result.returncode == 0 and windows and not stderr
-                        and all(item.isdecimal() for item in windows)):
-                    return set(windows)
-                # Avoid recording potentially private window titles or paths.
-                if "cannot open display" in stderr.lower():
-                    raise RuntimeError("Cannot verify visible native chooser windows: display unavailable")
-                reason = "x11_diagnostic" if stderr else "invalid_result"
-                last_failure = f"exit={result.returncode}; reason={reason}; entries={len(windows)}"
-            if attempt < 2:
-                time.sleep(0.04)
-        raise RuntimeError(f"Cannot verify visible native chooser windows: {last_failure}")
+    visible_chooser_windows = staticmethod(visible_chooser_windows)
 
     def chooser_closed(self, pid: int, window: str, owner: int) -> bool:
         # Action success is not modal dismissal. Require the original window
@@ -700,6 +671,33 @@ class LinuxDriver:
             time.sleep(0.08)
         raise RuntimeError("The foreground chooser did not read back the complete stable fixture path")
 
+    def prepare_directory_chooser(self, current_dialog, window: str, accept: str) -> None:
+        # GPUI's portal OpenFile request does not set current_folder. GTK can
+        # start in Recent mode with a disabled default response button; typing
+        # a directory in the Location entry does not enable that response.
+        # Navigate to browse mode with the real GTK Home shortcut BEFORE
+        # editing the target. Never submit a path just to initialize browsing.
+        current_dialog()
+        if run("xdotool", "getwindowfocus", check=False) != window:
+            raise RuntimeError("The native GTK directory chooser does not own keyboard focus")
+        run("xdotool", "key", "--clearmodifiers", "alt+Home")
+        deadline = time.monotonic() + 3
+        names = tuple(dict.fromkeys(name for name in
+                      (accept, "Open", "Select", "Select Folder", "Choose", "Save") if name))
+        while time.monotonic() < deadline:
+            dialog = current_dialog()
+            for name in names:
+                button = self.find_in([dialog], {"name": name, "role": "Button"})
+                if button is not None:
+                    state = self.summary(button)
+                    if state["enabled"] and not state["offscreen"]:
+                        if run("xdotool", "getwindowfocus", check=False) != window:
+                            raise RuntimeError("The native GTK directory chooser lost focus during browse initialization")
+                        self.stage("chooser/browse_initialized", response_enabled=True)
+                        return
+            time.sleep(0.08)
+        raise RuntimeError("The real GTK directory response remained unavailable after Home navigation")
+
     def dialog(self, pid: int, request: dict) -> dict:
         deadline = time.monotonic() + 12
         observed = None
@@ -720,6 +718,8 @@ class LinuxDriver:
             return current[3]
 
         try:
+            if request["kind"] == "directory":
+                self.prepare_directory_chooser(current_dialog, window, request.get("accept", ""))
             # The GTK location entry is created asynchronously by Ctrl+L.
             # Do not focus the dialog container itself or retain its old tree.
             current_dialog()
