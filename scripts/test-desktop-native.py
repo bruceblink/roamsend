@@ -391,9 +391,36 @@ class Acceptance:
         self.driver.request({"op": "clipboard_write", "value": copy_marker})
         if self.driver.request({"op": "clipboard_read"}) != copy_marker:
             raise AssertionError("The explicit-copy clipboard marker was not installed")
-        self.press(app, "sender.copyToClipboard", "copy_ticket", role="Button")
-        wait_for("explicit copy of the actual native sender ticket",
-                 lambda: self.driver.request({"op": "clipboard_read"}) == ticket, timeout=5)
+        # Windows UIA Invoke can return without the expected native result.
+        # Use the existing foreground/geometry/live-hit checked button path
+        # once; retain the exact clipboard comparison and original deadline.
+        mechanism = "verified-pointer" if sys.platform == "win32" else "accessibility-action"
+        observation = {"mechanism": mechanism, "action_returned": False, "clipboard_matches": False}
+        try:
+            if sys.platform == "win32":
+                self.ui(app, "click_button", match=self.match(app, "sender.copyToClipboard", "copy_ticket", role="Button"))
+            else:
+                self.press(app, "sender.copyToClipboard", "copy_ticket", role="Button")
+            observation["action_returned"] = True
+
+            def copied():
+                value = self.driver.request({"op": "clipboard_read"})
+                observation.update(clipboard_matches=value == ticket,
+                                   clipboard_marker_retained=value == copy_marker,
+                                   clipboard_utf8_bytes=len(value.encode("utf-8")))
+                return observation["clipboard_matches"]
+
+            wait_for("explicit copy of the actual native sender ticket", copied, timeout=5)
+        except Exception:
+            # The application status is supplementary evidence, not a proof
+            # of clipboard success. Never record the ticket or clipboard text.
+            try:
+                observation["copied_status_visible"] = bool(self.find(
+                    app, "sender.ticketCopied", "workspace-status", scroll=False))
+            except Exception:
+                observation["copied_status_visible"] = None
+            self.report.setdefault("explicit_copy_failures", []).append(observation)
+            raise
         self.press(app, "sender.saveTicket", "save_ticket", role="Button")
         return ticket
 

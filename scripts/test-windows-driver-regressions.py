@@ -97,6 +97,7 @@ class TicketCopyRegression(unittest.TestCase):
         sender = object()
         harness = Mock()
         harness.sender, harness.tickets, harness.auto_copy = sender, [], auto_copy
+        harness.report = {}
         state = {"text": "", "copy_reads": 0, "pressed": False}
         ticket = "test-ticket"
         harness.value.return_value = ticket
@@ -121,16 +122,24 @@ class TicketCopyRegression(unittest.TestCase):
 
         harness.driver.request.side_effect = request
         harness.press.side_effect = press
+        harness.ui.side_effect = lambda app, op, **kwargs: press(app, '', 'copy_ticket') if op == 'click_button' else None
         return harness, state
 
     def test_explicit_copy_requires_fresh_marker_and_waits_for_exact_value(self):
         for automatic in (False, True):
-            with self.subTest(automatic=automatic):
-                harness, state = self.harness(auto_copy=automatic)
-                self.assertEqual(self.module.Acceptance.start_sender(harness), "test-ticket")
-                self.assertEqual(state["copy_reads"], 2)
-                self.assertEqual([call.args[2] for call in harness.press.call_args_list],
-                                 ["send-primary", "copy_ticket", "save_ticket"])
+            for platform in ("win32", "linux"):
+                with self.subTest(automatic=automatic, platform=platform), patch.object(self.module.sys, "platform", platform):
+                    harness, state = self.harness(auto_copy=automatic)
+                    self.assertEqual(self.module.Acceptance.start_sender(harness), "test-ticket")
+                    self.assertEqual(state["copy_reads"], 2)
+                    calls = [call.args[2] for call in harness.press.call_args_list]
+                    if platform == "win32":
+                        self.assertEqual(calls, ["send-primary", "save_ticket"])
+                        harness.ui.assert_called_once_with(harness.sender, "click_button", match=harness.match.return_value)
+                        harness.match.assert_called_once_with(harness.sender, "sender.copyToClipboard", "copy_ticket", role="Button")
+                    else:
+                        self.assertEqual(calls, ["send-primary", "copy_ticket", "save_ticket"])
+                        harness.ui.assert_not_called()
 
     def test_failed_copy_does_not_pass_or_retry(self):
         harness, state = self.harness(copied=False, auto_copy=True)
@@ -139,12 +148,31 @@ class TicketCopyRegression(unittest.TestCase):
         def bounded(description, operation, timeout=30):
             return original(description, operation, timeout=min(timeout, 0.16))
 
-        with patch.object(self.module, "wait_for", bounded):
+        with patch.object(self.module, "wait_for", bounded), patch.object(self.module.sys, "platform", "linux"):
             with self.assertRaisesRegex(AssertionError, "explicit copy"):
                 self.module.Acceptance.start_sender(harness)
         self.assertEqual([call.args[2] for call in harness.press.call_args_list],
                          ["send-primary", "copy_ticket"])
         self.assertTrue(state["text"].endswith("-explicit-copy"))
+        self.assertTrue(harness.report["explicit_copy_failures"][0]["clipboard_marker_retained"])
+        self.assertNotIn("test-ticket", json.dumps(harness.report))
+
+    def test_windows_failed_copy_uses_one_verified_click_and_safe_observation(self):
+        harness, state = self.harness(copied=False)
+        original = self.module.wait_for
+        def bounded(description, operation, timeout=30):
+            return original(description, operation, timeout=min(timeout, 0.16))
+        with patch.object(self.module, "wait_for", bounded), patch.object(self.module.sys, "platform", "win32"):
+            with self.assertRaisesRegex(AssertionError, "explicit copy"):
+                self.module.Acceptance.start_sender(harness)
+        self.assertEqual([call.args[2] for call in harness.press.call_args_list], ["send-primary"])
+        harness.ui.assert_called_once_with(harness.sender, "click_button", match=harness.match.return_value)
+        observation = harness.report["explicit_copy_failures"][0]
+        self.assertEqual(observation["mechanism"], "verified-pointer")
+        self.assertTrue(observation["action_returned"])
+        self.assertTrue(observation["clipboard_marker_retained"])
+        self.assertFalse(observation["clipboard_matches"])
+        self.assertNotIn("test-ticket", json.dumps(harness.report))
 
 
 class DiagnosticVersionRegression(unittest.TestCase):
