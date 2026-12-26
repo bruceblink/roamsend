@@ -286,36 +286,43 @@ def headless():
     evidence["progress_cycles"] = cycle_evidence
     (EVIDENCE / "headless-result.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
-def verify_native_markers(output, markers, excluded=()):
-    lines = output.splitlines()
-    assert all(lines.count(marker) == 1 for marker in markers), output
-    assert [lines.index(marker) for marker in markers] == sorted(lines.index(marker) for marker in markers), output
-    assert all(marker not in lines for marker in excluded), output
+def verify_native_markers(output, mode):
+    """Validate only the exact, mode-specific native lifecycle marker stream."""
+    ready = "R0_NATIVE_WINDOW_READY"
+    close = "R0_NATIVE_WINDOW_CLOSE"
+    shutdown = "R0_NATIVE_SHUTDOWN"
+    cancelled = "R0_NATIVE_WORKER_REAPED Cancelled"
+    normal = [
+        ready, "R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_QUIT", shutdown,
+        "R0_NATIVE_WORKER_REAPED Complete(42)",
+    ]
+    pre_ready = "R0_NATIVE_PRE_READY_CLOSE_REQUEST"
+    expected = {
+        "normal": [normal],
+        "cancel": [[ready, "R0_NATIVE_CANCEL_QUIT", shutdown, cancelled]],
+        "system-close": [[ready, close, shutdown, cancelled]],
+        # The pinned backend can deliver readiness after accepted close,
+        # including after shutdown. A late readiness marker does not prove
+        # that no frame was rendered. It must precede the post-loop receipt.
+        "pre-ready-close": [
+            [pre_ready, close, shutdown, cancelled],
+            [pre_ready, close, ready, shutdown, cancelled],
+            [pre_ready, close, shutdown, ready, cancelled],
+        ],
+    }
+    actual = [line for line in output.splitlines() if line.startswith("R0_NATIVE_")]
+    if actual not in expected[mode]:
+        raise RuntimeError(f"{mode}: invalid native marker sequence: {actual!r}")
+
 
 def native():
     verify_locked_sources()
     output = run("native", [BINARY, "--native-smoke"], timeout=60)
-    verify_native_markers(output, [
-        "R0_NATIVE_WINDOW_READY", "R0_NATIVE_TOKIO_PROJECTED",
-        "R0_NATIVE_QUIT", "R0_NATIVE_SHUTDOWN", "R0_NATIVE_WORKER_REAPED Complete(42)",
-    ])
+    verify_native_markers(output, "normal")
     cancelled = run("native-cancel", [BINARY, "--native-cancel-smoke"], timeout=60)
-    verify_native_markers(cancelled, [
-        "R0_NATIVE_WINDOW_READY", "R0_NATIVE_CANCEL_QUIT", "R0_NATIVE_SHUTDOWN",
-        "R0_NATIVE_WORKER_REAPED Cancelled",
-    ], ["R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_WORKER_REAPED Complete(42)"])
+    verify_native_markers(cancelled, "cancel")
     early = run("native-pre-ready-close", [BINARY, "--native-pre-ready-close-smoke"], timeout=60)
-    verify_native_markers(early, [
-        "R0_NATIVE_PRE_READY_CLOSE_REQUEST", "R0_NATIVE_WINDOW_CLOSE",
-        "R0_NATIVE_SHUTDOWN", "R0_NATIVE_WORKER_REAPED Cancelled",
-    ], ["R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_WORKER_REAPED Complete(42)"])
-    lines = early.splitlines()
-    # A backend may still deliver its readiness callback after close. That is
-    # not proof that no frame was submitted. The accepted close must precede it.
-    if "R0_NATIVE_WINDOW_READY" in lines:
-        assert lines.count("R0_NATIVE_WINDOW_READY") == 1, early
-        assert lines.index("R0_NATIVE_WINDOW_CLOSE") < lines.index("R0_NATIVE_WINDOW_READY"), early
-
+    verify_native_markers(early, "pre-ready-close")
 
 SYSTEM_CLOSE_SCRIPT = """
 on run argv
@@ -376,11 +383,7 @@ def native_system_close():
                 except subprocess.TimeoutExpired:
                     p.kill()
                     p.wait()
-    verify_native_markers(log.read_text(), [
-        "R0_NATIVE_WINDOW_READY", "R0_NATIVE_WINDOW_CLOSE",
-        "R0_NATIVE_SHUTDOWN", "R0_NATIVE_WORKER_REAPED Cancelled",
-    ], ["R0_NATIVE_TOKIO_PROJECTED", "R0_NATIVE_WORKER_REAPED Complete(42)",
-        "R0_NATIVE_CANCEL_QUIT", "R0_NATIVE_PRE_READY_CLOSE_REQUEST"])
+    verify_native_markers(log.read_text(), "system-close")
 
 
 if __name__ == "__main__":
