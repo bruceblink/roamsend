@@ -87,6 +87,24 @@ feature graph, logs, screenshots, tree files and headless hash results. If the t
 is absent, it produces a lock candidate artifact and fails the check. A floating dependency
 resolution cannot pass R0.
 
+## Verify downloaded CI evidence
+
+Use the raw artifact ZIP (not an extracted or repacked directory). Obtain its digest
+from the GitHub artifact API independently, and obtain the actual checkout commit
+from the job log. A pull request can build a merge commit rather than its head.
+Fetch that Git object into a local repository, then run from this directory:
+
+```sh
+python3 scripts/verify_archive.py path/to/evidence.zip \
+  --sha256 "$ARTIFACT_SHA256" --checkout "$ACTUAL_CHECKOUT_COMMIT"
+```
+
+The command verifies the archive digest, exact Git checkout/tree and four source-file
+hashes, and all 14 expected headless PNG/tree pairs against their receipt. The result
+only establishes archive integrity and evidence completeness, not native, visual,
+operational, or release acceptance. The original workflow conclusion, native logs,
+and relevant platform gates must still be checked.
+
 ## Acceptance record (2026-12-24)
 
 - The probe is an isolated slice on `main`. It does not include the unrelated PR #9 proposal
