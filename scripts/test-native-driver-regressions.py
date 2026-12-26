@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from native_ui_linux import LinuxDriver, Atspi, GLib
 from native_acceptance_state import preferences_match, display_preferences_match
+from test_native_x11 import X11ChooserEnumerationRegression  # included in this CI suite
 
 
 class Node:
@@ -237,30 +238,6 @@ class ChooserRegression(unittest.TestCase):
             self.assertFalse(self.driver.chooser_closed(42, "20", 77))
             visible.return_value = {"30"}
             self.assertTrue(self.driver.chooser_closed(42, "20", 77))
-
-    def test_window_enumeration_failure_is_not_dismissal(self):
-        from types import SimpleNamespace
-        with patch("native_ui_linux.subprocess.run") as run:
-            run.return_value = SimpleNamespace(returncode=1, stdout="", stderr="")
-            self.assertEqual(self.driver.visible_chooser_windows(77), set())
-            run.return_value = SimpleNamespace(returncode=1, stdout="", stderr="Cannot open display")
-            with self.assertRaisesRegex(RuntimeError, "Cannot verify"):
-                self.driver.visible_chooser_windows(77)
-            run.return_value = SimpleNamespace(returncode=0, stdout="20\n30\n", stderr="")
-            self.assertEqual(self.driver.visible_chooser_windows(77), {"20", "30"})
-
-    def test_window_enumeration_retries_partial_x11_results(self):
-        from types import SimpleNamespace
-        complete = SimpleNamespace(returncode=0, stdout="20\n30\n", stderr="")
-        partial = SimpleNamespace(returncode=0, stdout="30\n", stderr="BadWindow")
-        vanished = SimpleNamespace(returncode=1, stdout="", stderr="BadWindow")
-        with patch("native_ui_linux.subprocess.run", side_effect=[partial, vanished, complete]) as run, \
-             patch("native_ui_linux.time.sleep"):
-            self.assertEqual(self.driver.visible_chooser_windows(77), {"20", "30"})
-            self.assertEqual(run.call_count, 3)
-        with patch("native_ui_linux.subprocess.run", return_value=partial), \
-             patch("native_ui_linux.time.sleep"), self.assertRaisesRegex(RuntimeError, "x11_diagnostic"):
-            self.driver.visible_chooser_windows(77)
 
     def test_chooser_location_stability_restarts_after_a_changed_sample(self):
         elapsed = [0.0]

@@ -17,6 +17,8 @@ import time
 
 import gi
 
+from native_x11 import visible_chooser_windows
+
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gtk, GLib, GdkPixbuf, Gio  # noqa: E402
@@ -293,7 +295,15 @@ def check_portal_directory(root, accept_label):
         result = json.loads(result_path.read_text(encoding="utf-8"))
         if result != {"response": 0, "uris": [target.as_uri()]}:
             raise RuntimeError("Portal did not return the exact selected directory URI")
-        wait_for(lambda: portal_modal() is None, "dismissal of the original portal chooser")
+        # The response may arrive while X11 tears down the chooser. Track
+        # the original validated owner and handle, not a global title search.
+        # Failed/partial enumerations must not count as dismissal.
+        def original_dismissed():
+            if child.poll() is not None:
+                raise RuntimeError("Portal fixture exited before verified dismissal")
+            return handle not in visible_chooser_windows(int(owner))
+
+        wait_for(original_dismissed, "dismissal of the original portal chooser")
         return {"kind": "portal_directory", "initial_folder_set": False, "home_navigation": True,
                 "custom_accept_label": accept_label, "unicode_path_selected": True,
                 "portal_response": 0, "modal_dismissed": True}
