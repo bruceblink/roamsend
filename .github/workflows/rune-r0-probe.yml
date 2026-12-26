@@ -70,7 +70,9 @@ jobs:
       - name: Headless input and tree verification
         run: python3 scripts/verify.py headless
       - name: Native first frame, Tokio wake and clean shutdown
-        run: python3 scripts/verify.py native
+        run: |
+          python3 -B -m unittest discover -s scripts -p test_verify_native.py
+          python3 scripts/verify.py native
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
