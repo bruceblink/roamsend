@@ -214,7 +214,19 @@ fn history_record(
     view().test_id("history-entry").child(
         button()
             .test_id("history-details")
-            .accessibility_label(move || Some(tr(snapshot, "workspace.details").into()))
+            .accessibility_label(move || {
+                Some(row.with(|r| {
+                    format!(
+                        "{}: {} · {} · {} · {}",
+                        tr(snapshot, "workspace.details"),
+                        r.entry.name,
+                        r.entry.direction,
+                        r.entry.outcome,
+                        r.entry.timestamp,
+                    )
+                    .into()
+                }))
+            })
             .selected(move || {
                 selected.with(|key| key.as_deref() == Some(row.with(|r| r.key.clone()).as_str()))
             })

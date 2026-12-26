@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from native_ui_windows import WindowsDriver
-from native_acceptance_state import locked_sendmer_version, sendmer_version_matches
+from native_acceptance_state import locked_sendmer_version, sendmer_version_matches, completed_receive_history_label
 
 
 class WindowsResponseRegression(unittest.TestCase):
@@ -173,6 +173,20 @@ class TicketCopyRegression(unittest.TestCase):
         self.assertTrue(observation["clipboard_marker_retained"])
         self.assertFalse(observation["clipboard_matches"])
         self.assertNotIn("test-ticket", json.dumps(harness.report))
+
+
+class HistoryNameRegression(unittest.TestCase):
+    def test_full_localized_row_name_uses_completed_receiver_and_timestamp(self):
+        name = "中文-long-" * 15 + ".bin"
+        correct = {"path": name, "role": "receiver", "outcome": "completed", "date": "0"}
+        same_name_failed = {**correct, "outcome": "failed", "date": "1"}
+        same_name_sent = {**correct, "role": "sender", "date": "2"}
+        self.assertEqual(completed_receive_history_label(
+            [same_name_failed, same_name_sent, correct], name, "详情", "接收", "已完成"),
+            f"详情: {name} · 接收 · 已完成 · 1970-01-01 00:00:00 UTC")
+        for entries in ([same_name_failed, same_name_sent], [correct, correct]):
+            with self.assertRaisesRegex(AssertionError, "missing or ambiguous"):
+                completed_receive_history_label(entries, name, "详情", "接收", "已完成")
 
 
 class DiagnosticVersionRegression(unittest.TestCase):

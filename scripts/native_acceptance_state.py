@@ -2,6 +2,7 @@
 
 import json
 import tomllib
+from datetime import datetime, timezone
 
 
 def preferences_match(profile, expected):
@@ -36,3 +37,14 @@ def locked_sendmer_version(lockfile):
 def sendmer_version_matches(report, expected_version):
     fields = [field for field in report.split(" | ") if field.startswith("sendmer=")]
     return fields == [f"sendmer={expected_version}"]
+
+
+def completed_receive_history_label(entries, filename, details, direction, outcome):
+    # Anchor the rendered name to the uniquely completed receiver record,
+    # rather than accepting a failed/sender entry with the same filename.
+    expected = [entry for entry in entries if entry.get("role") == "receiver"
+                and entry.get("path") == filename and entry.get("outcome") == "completed"]
+    if len(expected) != 1:
+        raise AssertionError("The persisted completed receive history item is missing or ambiguous")
+    timestamp = datetime.fromtimestamp(int(expected[0]["date"]), timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    return f"{details}: {filename} · {direction} · {outcome} · {timestamp}"

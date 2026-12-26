@@ -28,6 +28,7 @@ from native_acceptance_fixtures import create, digest, verify
 from native_ui_windows import WindowsDriver
 from native_acceptance_state import (
     preferences_match, display_preferences_match, locked_sendmer_version, sendmer_version_matches,
+    completed_receive_history_label,
 )
 import native_boundary_acceptance as boundaries
 
@@ -540,8 +541,15 @@ class Acceptance:
         self.quit(app)
         self.launch(app)
         self.navigate(app, "history")
-        if not self.find(app, identifier="history-name", name=self.fixtures["large"].name, scroll=True):
-            raise AssertionError("The restarted history UI did not restore the received item")
+        # The native accessibility tree may expose the whole row as one
+        # button (not its visual text children). Require the exact persisted
+        # completed receiver entry, including its full accessible row name.
+        label = completed_receive_history_label(
+            entries, self.fixtures["large"].name, self.text(app, "workspace.details"),
+            self.text(app, "receive"), self.text(app, "state.completed"))
+        item = self.find(app, identifier="history-details", name=label, scroll=True, role="Button", exact_id=True)
+        if not item or item.get("id") != "history-details" or item.get("name") != label or item.get("role") != "Button":
+            raise AssertionError("The restarted history UI did not restore the exact received item")
         self.capture(app, "history-after-restart")
         self.press(app, "history.clear", "clear-history-confirm", role="Button")
         wait_for("the visible history clear confirmation", lambda: self.find(app, "workspace.keepHistory", "keep-history", scroll=True, role="Button"))
